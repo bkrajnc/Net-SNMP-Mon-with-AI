@@ -1,0 +1,162 @@
+services:
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: net-snmpmon-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-netsnmpmon}
+      POSTGRES_USER: ${DB_USER:-netadmin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme123}
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./timescaledb/init:/docker-entrypoint-initdb.d
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.2
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-netadmin} -d ${DB_NAME:-netsnmpmon}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  snmp-poller:
+    build:
+      context: ./snmp-poller
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-poller
+    restart: unless-stopped
+    environment:
+      DB_HOST: 172.20.0.2
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-netsnmpmon}
+      DB_USER: ${DB_USER:-netadmin}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme123}
+      POLL_INTERVAL: ${POLL_INTERVAL:-60}
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-public}
+      SNMP_VERSION: ${SNMP_VERSION:-2c}
+      NOTIFY_URL: http://172.20.0.8:8200/notify
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.3
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+  syslog-server:
+    build:
+      context: ./syslog-server
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-syslog
+    restart: unless-stopped
+    environment:
+      DB_HOST: 172.20.0.2
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-netsnmpmon}
+      DB_USER: ${DB_USER:-netadmin}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme123}
+      SYSLOG_UDP_PORT: 514
+      SYSLOG_TCP_PORT: 1514
+    ports:
+      - "514:514/udp"
+      - "1514:1514/tcp"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.4
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+  api-backend:
+    build:
+      context: ./api-backend
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-api
+    restart: unless-stopped
+    environment:
+      DB_HOST: 172.20.0.2
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-netsnmpmon}
+      DB_USER: ${DB_USER:-netadmin}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme123}
+      SECRET_KEY: ${SECRET_KEY:-changeme-secret-key-32chars-min}
+      API_PORT: 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.5
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.6
+    depends_on:
+      - api-backend
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-notify
+    restart: unless-stopped
+    environment:
+      DB_HOST: 172.20.0.2
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-netsnmpmon}
+      DB_USER: ${DB_USER:-netadmin}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme123}
+      NOTIFY_COOLDOWN: ${NOTIFY_COOLDOWN:-1800}
+    ports:
+      - "127.0.0.1:8200:8200"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.8
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+  ai-assistant:
+    build:
+      context: ./ai-assistant
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-ai
+    restart: unless-stopped
+    environment:
+      DB_HOST: 172.20.0.2
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-netsnmpmon}
+      DB_USER: ${DB_USER:-netadmin}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme123}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "127.0.0.1:8100:8100"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.7
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+volumes:
+  timescaledb_data:
+    name: net-snmpmon-db-data
+
+networks:
+  net-snmpmon:
+    name: net-snmpmon
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24

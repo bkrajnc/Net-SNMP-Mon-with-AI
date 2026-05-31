@@ -1,0 +1,59 @@
+<svg width="400" height="120" viewBox="0 0 400 120" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>Net-SNMPMon logo</title>
+<desc>Net-SNMPMon logo with Cisco-style router and switch inside shield</desc>
+<style>
+  .lt { font-family: sans-serif; font-weight: 700; fill: #4fc3f7; }
+  .lm { font-family: sans-serif; font-weight: 700; fill: #1a5f7a; }
+  .ls { font-family: sans-serif; font-weight: 400; fill: #1b6a8c; font-size: 11px; }
+</style>
+
+<g transform="translate(58, 60)">
+  <!-- Shield -->
+  <path d="M0,-52 L42,-34 L42,0 C42,24 22,42 0,52 C-22,42 -42,24 -42,0 L-42,-34 Z"
+        fill="none" stroke="#4fc3f7" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M0,-44 L34,-29 L34,0 C34,18 18,34 0,44 C-18,34 -34,18 -34,0 L-34,-29 Z"
+        fill="#4fc3f7" opacity="0.06"/>
+
+  <!-- Router (cilinder) -->
+  <g transform="translate(0, -16)">
+    <ellipse cx="0" cy="-7" rx="16" ry="5" fill="none" stroke="#4fc3f7" stroke-width="1.8"/>
+    <line x1="-16" y1="-7" x2="-16" y2="7" stroke="#4fc3f7" stroke-width="1.8"/>
+    <line x1="16" y1="-7" x2="16" y2="7" stroke="#4fc3f7" stroke-width="1.8"/>
+    <ellipse cx="0" cy="7" rx="16" ry="5" fill="none" stroke="#4fc3f7" stroke-width="1.8"/>
+    <line x1="-23" y1="0" x2="-17" y2="0" stroke="#4fc3f7" stroke-width="1.5" stroke-linecap="round"/>
+    <polyline points="-20,-3 -15,0 -20,3" fill="none" stroke="#4fc3f7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <line x1="17" y1="0" x2="23" y2="0" stroke="#4fc3f7" stroke-width="1.5" stroke-linecap="round"/>
+    <polyline points="20,-3 25,0 20,3" fill="none" stroke="#4fc3f7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+
+  <!-- Povezava -->
+  <line x1="0" y1="-1" x2="0" y2="8" stroke="#4fc3f7" stroke-width="1.2" stroke-dasharray="2,2" opacity="0.5"/>
+
+  <!-- Switch -->
+  <g transform="translate(0, 18)">
+    <rect x="-18" y="-9" width="36" height="18" rx="3" fill="none" stroke="#4fc3f7" stroke-width="1.8"/>
+    <rect x="-14" y="-5" width="5" height="7" rx="1" fill="none" stroke="#4fc3f7" stroke-width="1.2"/>
+    <rect x="-7"  y="-5" width="5" height="7" rx="1" fill="none" stroke="#4fc3f7" stroke-width="1.2"/>
+    <rect x="0"   y="-5" width="5" height="7" rx="1" fill="none" stroke="#4fc3f7" stroke-width="1.2"/>
+    <rect x="7"   y="-5" width="5" height="7" rx="1" fill="none" stroke="#4fc3f7" stroke-width="1.2"/>
+    <circle cx="-14" cy="4" r="2" fill="#4fc3f7" opacity="0.9"/>
+    <circle cx="-7"  cy="4" r="2" fill="#4fc3f7" opacity="0.5"/>
+    <circle cx="0"   cy="4" r="2" fill="#4fc3f7" opacity="0.9"/>
+    <circle cx="7"   cy="4" r="2" fill="#4fc3f7" opacity="0.4"/>
+  </g>
+
+  <!-- Shield točke -->
+  <circle cx="0"   cy="-52" r="3" fill="#4fc3f7" opacity="0.8"/>
+  <circle cx="42"  cy="-8"  r="3" fill="#4fc3f7" opacity="0.6"/>
+  <circle cx="37"  cy="22"  r="3" fill="#4fc3f7" opacity="0.6"/>
+  <circle cx="-42" cy="-8"  r="3" fill="#4fc3f7" opacity="0.6"/>
+  <circle cx="-37" cy="22"  r="3" fill="#4fc3f7" opacity="0.6"/>
+</g>
+
+<!-- Tekst -->
+<text x="118" y="52" class="lt" font-size="32">Net-SNMP</text>
+<text x="118" y="84" class="lm" font-size="32">Mon</text>
+<line x1="118" y1="62" x2="390" y2="62" stroke="#4fc3f7" stroke-width="0.5" opacity="0.3"/>
+<text x="119" y="100" class="ls">Network Monitoring &amp; Management System</text>
+
+</svg>

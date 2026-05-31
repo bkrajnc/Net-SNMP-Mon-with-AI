@@ -1,0 +1,24 @@
+{
+  "name": "MikroTik RouterOS",
+  "vendor": "mikrotik",
+  "sysoid_prefix": "1.3.6.1.4.1.14988",
+  "oids": [
+    {"name": "sys_uptime",      "oid": "1.3.6.1.2.1.1.3.0",                "is_table": false, "unit": "ticks"},
+    {"name": "cpu_load",        "oid": "1.3.6.1.4.1.14988.1.1.3.14.0",     "is_table": false, "unit": "%"},
+    {"name": "ram_total",       "oid": "1.3.6.1.4.1.14988.1.1.3.4.0",      "is_table": false, "unit": "bytes"},
+    {"name": "ram_free",        "oid": "1.3.6.1.4.1.14988.1.1.3.5.0",      "is_table": false, "unit": "bytes"},
+    {"name": "voltage",         "oid": "1.3.6.1.4.1.14988.1.1.3.8.0",      "is_table": false, "unit": "V"},
+    {"name": "temperature",     "oid": "1.3.6.1.4.1.14988.1.1.3.10.0",     "is_table": false, "unit": "°C"},
+    {"name": "hdd_total",       "oid": "1.3.6.1.4.1.14988.1.1.3.16.0",     "is_table": false, "unit": "bytes"},
+    {"name": "hdd_free",        "oid": "1.3.6.1.4.1.14988.1.1.3.17.0",     "is_table": false, "unit": "bytes"},
+    {"name": "if_in_hc",        "oid": "1.3.6.1.2.1.31.1.1.1.6",           "is_table": true,  "unit": "bytes"},
+    {"name": "if_out_hc",       "oid": "1.3.6.1.2.1.31.1.1.1.10",          "is_table": true,  "unit": "bytes"},
+    {"name": "if_status",       "oid": "1.3.6.1.2.1.2.2.1.8",              "is_table": true,  "unit": ""},
+    {"name": "if_descr",        "oid": "1.3.6.1.2.1.2.2.1.2",              "is_table": true,  "unit": ""},
+    {"name": "ppp_tx_bytes",    "oid": "1.3.6.1.4.1.14988.1.1.2.1.1.8",    "is_table": true,  "unit": "bytes"},
+    {"name": "ppp_rx_bytes",    "oid": "1.3.6.1.4.1.14988.1.1.2.1.1.9",    "is_table": true,  "unit": "bytes"},
+    {"name": "wifi_clients",    "oid": "1.3.6.1.4.1.14988.1.1.1.3.1.5",    "is_table": true,  "unit": ""},
+    {"name": "wifi_signal",     "oid": "1.3.6.1.4.1.14988.1.1.1.3.1.4",    "is_table": true,  "unit": "dBm"},
+    {"name": "wifi_tx_rate",    "oid": "1.3.6.1.4.1.14988.1.1.1.3.1.8",    "is_table": true,  "unit": "bps"}
+  ]
+}

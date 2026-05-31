@@ -1,0 +1,21 @@
+  ai-assistant:
+    build:
+      context: ./ai-assistant
+      dockerfile: Dockerfile
+    container_name: net-snmpmon-ai
+    restart: unless-stopped
+    environment:
+      DB_HOST: 172.20.0.2
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-netsnmpmon}
+      DB_USER: ${DB_USER:-netadmin}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme123}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "127.0.0.1:8100:8100"
+    networks:
+      net-snmpmon:
+        ipv4_address: 172.20.0.7
+    depends_on:
+      timescaledb:
+        condition: service_healthy
