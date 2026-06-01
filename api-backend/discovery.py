@@ -1,6 +1,6 @@
 """
 Net-SNMPMon — discovery.py
-Auto-detection naprave preko SNMP + wizard logika za neznane naprave
+Auto-detection of devices via SNMP + wizard logic for unknown devices
 """
 
 import asyncio
@@ -13,12 +13,12 @@ from typing import Any
 
 import asyncpg
 
-# ── Poti ────────────────────────────────────────────────────────────────────
+# ── Paths ───────────────────────────────────────────────────────────────────
 PROFILES_DIR = Path("/app/vendor_profiles")
 CUSTOM_DIR = PROFILES_DIR / "custom"
 CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
 
-# ── Standard MIB OID-ji za osnovno discovery ─────────────────────────────────
+# ── Standard MIB OIDs for basic discovery ────────────────────────────────────
 BASE_OIDS = {
     "sysDescr":      "1.3.6.1.2.1.1.1.0",
     "sysObjectID":   "1.3.6.1.2.1.1.2.0",
@@ -28,7 +28,7 @@ BASE_OIDS = {
     "sysUpTime":     "1.3.6.1.2.1.1.3.0",
 }
 
-# ── Vendor OID prefixi za auto-detection ─────────────────────────────────────
+# ── Vendor OID prefixes for auto-detection ───────────────────────────────────
 VENDOR_OID_MAP = {
     "1.3.6.1.4.1.232":   "hp_ilo4",      # HPE / Compaq
     "1.3.6.1.4.1.11":    "hp_generic",   # HP Enterprise
@@ -45,7 +45,7 @@ VENDOR_OID_MAP = {
     "1.3.6.1.4.1.10002": "ubiquiti_uap", # Ubiquiti alt OID
 }
 
-# ── Kategorije za wizard prikaz ──────────────────────────────────────────────
+# ── Categories for wizard display ────────────────────────────────────────────
 CATEGORY_KEYWORDS = {
     "temperature": ["temp", "thermal", "celsius", "heat"],
     "fans":        ["fan", "cooling", "rpm", "airflow"],
@@ -60,11 +60,11 @@ CATEGORY_KEYWORDS = {
 
 
 # ════════════════════════════════════════════════════════════════════════════════
-# SNMP pomočniki
+# SNMP helpers
 # ════════════════════════════════════════════════════════════════════════════════
 
 def _snmp_get(host: str, community: str, oid: str, version: str = "2c") -> str | None:
-    """Sinhroni snmpget — vrne vrednost kot string ali None."""
+    """Synchronous snmpget — returns value as string or None."""
     try:
         result = subprocess.run(
             ["snmpget", "-v", version, "-c", community,
@@ -80,8 +80,8 @@ def _snmp_get(host: str, community: str, oid: str, version: str = "2c") -> str |
 def _snmp_walk(host: str, community: str, base_oid: str,
                version: str = "2c", max_oids: int = 500) -> list[dict]:
     """
-    Izvede snmpwalk in vrne seznam {oid, name, value} slovarjev.
-    Omeji na max_oids zadetkov da preprečimo timeout pri ogromnih napravah.
+    Executes snmpwalk and returns a list of {oid, name, value} dicts.
+    Limited to max_oids results to prevent timeout on large devices.
     """
     results: list[dict] = []
     try:
@@ -91,20 +91,20 @@ def _snmp_walk(host: str, community: str, base_oid: str,
             capture_output=True, text=True, timeout=60
         )
         for line in proc.stdout.splitlines()[:max_oids]:
-            # Format: OID = value  ali  OID = "value"
+            # Format: OID = value  or  OID = "value"
             if " = " not in line:
                 continue
             parts = line.split(" = ", 1)
             raw_oid = parts[0].strip().lstrip(".")
             raw_val = parts[1].strip()
-            # Počisti vrednost (odstrani tip prefix: STRING:, INTEGER:, ...)
+            # Clean value (strip type prefix: STRING:, INTEGER:, ...)
             val = re.sub(r'^[A-Z0-9-]+:\s*', '', raw_val).strip('"')
             results.append({"oid": raw_oid, "value": val})
 
         if len(results) == max_oids:
             results.append({
                 "oid": "__truncated__",
-                "value": f"Rezultati omejeni na {max_oids} — use custom OID range"
+                "value": f"Results limited to {max_oids} — use custom OID range"
             })
     except subprocess.TimeoutExpired:
         pass
@@ -112,7 +112,7 @@ def _snmp_walk(host: str, community: str, base_oid: str,
 
 
 def _guess_category(oid: str, value: str) -> str:
-    """Poskusi ugotoviti kategorijo OID-ja iz OID stringa in vrednosti."""
+    """Try to determine the OID category from the OID string and value."""
     combined = (oid + " " + value).lower()
     for cat, keywords in CATEGORY_KEYWORDS.items():
         if any(kw in combined for kw in keywords):
@@ -121,7 +121,7 @@ def _guess_category(oid: str, value: str) -> str:
 
 
 def _load_profile(profile_name: str) -> dict | None:
-    """Naloži vendor profil iz JSON datoteke."""
+    """Load vendor profile from JSON file."""
     for search_dir in [PROFILES_DIR, CUSTOM_DIR]:
         p = search_dir / f"{profile_name}.json"
         if p.exists():
@@ -133,7 +133,7 @@ def _load_profile(profile_name: str) -> dict | None:
 
 
 # ════════════════════════════════════════════════════════════════════════════════
-# Glavna discovery logika
+# Main discovery logic
 # ════════════════════════════════════════════════════════════════════════════════
 
 
@@ -147,28 +147,28 @@ async def _insert_tier2_oids_from_walk(
     sysoid: str = "",
 ) -> int:
     """
-    Naredi full SNMP walk naprave in vstavi VSE OID-e v device_oids kot tier=2.
-    Ti OID-i se zbirajo 24h in služijo kot katalog za AI analizo.
+    Full SNMP walk of device and insert ALL OIDs into device_oids as tier=2.
+    These OIDs are collected for 24h and serve as a catalog for AI analysis.
     """
     import logging
     log = logging.getLogger(__name__)
 
-    # Walk debla
+    # Walk subtrees
     WALK_BASES = [
         ("1.3.6.1.2.1", 500),      # MIB-2 (interfaces, system, ip, tcp...)
         ("1.3.6.1.4.1", 300),      # Enterprise OID-i
     ]
 
-    # Če poznamo vendor enterprise OID, walkamo direktno tja
+    # If we know the vendor enterprise OID, walk directly to it
     if sysoid:
         clean = sysoid.replace("iso.", "1.").lstrip(".")
         parts = clean.split(".")
         if len(parts) >= 7 and parts[4] == "1":
             vendor_base = ".".join(parts[:7])
             WALK_BASES.append((vendor_base, 500))
-            log.info(f"  Tier2 walk: dodajam vendor OID {vendor_base}")
+            log.info(f"  Tier2 walk: adding vendor OID {vendor_base}")
 
-    all_oids = {}  # oid -> value (deduplicirano)
+    all_oids = {}  # oid -> value (deduplicated)
     loop = asyncio.get_event_loop()
 
     for base, max_oids in WALK_BASES:
@@ -184,9 +184,9 @@ async def _insert_tier2_oids_from_walk(
                 if oid not in all_oids:
                     all_oids[oid] = str(r["value"])[:200]
         except Exception as e:
-            log.warning(f"  Tier2 walk {base} napaka: {e}")
+            log.warning(f"  Tier2 walk {base} error: {e}")
 
-    log.info(f"  Tier2 walk: skupaj {len(all_oids)} unikatnih OID-ov")
+    log.info(f"  Tier2 walk: total {len(all_oids)} unique OIDs")
 
     if not all_oids:
         return 0
@@ -195,7 +195,7 @@ async def _insert_tier2_oids_from_walk(
     async with pool.acquire() as conn:
         for oid, value in all_oids.items():
             try:
-                # Ustvari ali najdi oid_template
+                # Create or find oid_template
                 tmpl_id = await conn.fetchval("""
                     INSERT INTO oid_templates (name, oid, vendor, unit, description, is_table, multiplier)
                     VALUES ($1, $2, 'generic', '', $3, false, 1.0)
@@ -215,7 +215,7 @@ async def _insert_tier2_oids_from_walk(
                 log.debug(f"  Tier2 insert {oid}: {e}")
                 continue
 
-    log.info(f"  Tier2: {inserted} OID-ov vnesenih v device_oids")
+    log.info(f"  Tier2: {inserted} OIDs inserted into device_oids")
     return inserted
 
 async def discover_device(
@@ -231,11 +231,11 @@ async def discover_device(
             "device_id": int,
             "vendor_info": {...},          # iz SNMP base OID-jev
             "profile": {...} | None,        # iz vendor_profiles/*.json
-            "discovery_oids": [...],        # za wizard (samo če wizard_needed)
+            "discovery_oids": [...],        # for wizard (only if wizard_needed)
             "oids_inserted": int,           # koliko OID-jev dodano v device_oids
         }
     """
-    # Pridobi podatke naprave iz DB
+    # Fetch device data from DB
     async with pool.acquire() as conn:
         device = await conn.fetchrow(
             "SELECT id, name, ip_address, snmp_community, snmp_version, "
@@ -251,7 +251,7 @@ async def discover_device(
     community = device["snmp_community"] or "public"
     version = device["snmp_version"] or "2c"
 
-    # ── Korak 1: Pridobi base OID-je ─────────────────────────────────────────
+    # ── Step 1: Fetch base OIDs ───────────────────────────────────────────────
     vendor_info: dict[str, str] = {}
     host = str(host).replace('/32', '')
     import sys; print(f"DEBUG discover: host={host!r} community={community!r} version={version!r}", file=sys.stderr, flush=True)
@@ -263,7 +263,7 @@ async def discover_device(
             vendor_info[key] = val
 
     if not vendor_info:
-        # Naprava nedosegljiva
+        # Device unreachable
         async with pool.acquire() as conn:
             await conn.execute(
                 "UPDATE devices SET discovery_status = 'unreachable' WHERE id = $1",
@@ -271,35 +271,35 @@ async def discover_device(
             )
         return {"status": "unreachable", "device_id": device_id, "vendor_info": {}}
 
-    # ── Korak 2: Določi vendor profil ────────────────────────────────────────
+    # ── Step 2: Determine vendor profile ─────────────────────────────────────
     sys_object_id = vendor_info.get("sysObjectID", "")
     detected_profile_name: str | None = None
 
-    # Preveri obstoječi profil v DB
+    # Check existing profile in DB
     if device["vendor_profile"]:
         detected_profile_name = device["vendor_profile"]
     else:
-        # Auto-detect iz sysObjectID
-        # Normalizacija: iso.3.6.1... -> 1.3.6.1...
+        # Auto-detect from sysObjectID
+        # Normalization: iso.3.6.1... -> 1.3.6.1...
         normalized_oid = sys_object_id.replace("iso.", "1.")
         for prefix, profile_name in VENDOR_OID_MAP.items():
             if normalized_oid.startswith(prefix) or normalized_oid.startswith("." + prefix):
                 detected_profile_name = profile_name
                 break
 
-    # ── Korak 3: Naloži profil ───────────────────────────────────────────────
+    # ── Step 3: Load profile ─────────────────────────────────────────────────
     profile: dict | None = None
     if detected_profile_name:
         profile = _load_profile(detected_profile_name)
 
-    # ── Korak 4: Vnesi OID-je iz profila v device_oids ───────────────────────
+    # ── Step 4: Insert OIDs from profile into device_oids ────────────────────
     oids_inserted = 0
     if profile:
         oids_inserted = await _insert_profile_oids(pool, device_id, profile)
         status = "profile_found"
         discovery_oids = []
     else:
-        # Wizard potreben — naredi targeted walk
+        # Wizard needed — do targeted walk
         status = "wizard_needed"
         raw_walks = await asyncio.get_event_loop().run_in_executor(
             None, _snmp_walk, host, community, "1.3.6.1.4.1", version, 300
@@ -314,10 +314,10 @@ async def discover_device(
             for item in raw_walks
             if item["oid"] != "__truncated__"
         ]
-        # Shrani v discovery_results tabelo
+        # Save to discovery_results table
         await _save_discovery_results(pool, device_id, discovery_oids)
 
-    # ── Korak 5: Posodobi status v DB ─────────────────────────────────────────
+    # ── Step 5: Update status in DB ──────────────────────────────────────────
     async with pool.acquire() as conn:
         await conn.execute(
             """UPDATE devices 
@@ -334,7 +334,7 @@ async def discover_device(
             device_id,
         )
 
-    # ── Korak 6: Full walk → tier=2 katalog ─────────────────────────────────
+    # ── Step 6: Full walk → tier=2 catalog ───────────────────────────────────
     sysoid_val = vendor_info.get("sysObjectID", "")
     tier2_inserted = await _insert_tier2_oids_from_walk(
         pool, device_id, host, community, version, sysoid_val
@@ -358,9 +358,9 @@ async def _insert_profile_oids(
     profile: dict,
 ) -> int:
     """
-    Vnese OID-je iz vendor profila v device_oids tabelo.
-    Preskoči OID-je ki so že prisotni (ON CONFLICT DO NOTHING).
-    Vrne število vnesenih OID-jev.
+    Inserts OIDs from vendor profile into device_oids table.
+    Skips OIDs already present (ON CONFLICT DO NOTHING).
+    Returns the number of inserted OIDs.
     """
     polls: list[dict] = profile.get("oids", profile.get("polls", []))
     if not polls:
@@ -403,13 +403,13 @@ async def _save_discovery_results(
     device_id: int,
     oids: list[dict],
 ) -> None:
-    """Shrani surove discovery rezultate v discovery_results tabelo."""
+    """Save raw discovery results to discovery_results table."""
     async with pool.acquire() as conn:
-        # Počisti stare rezultate za to napravo
+        # Clear old results for this device
         await conn.execute(
             "DELETE FROM discovery_results WHERE device_id = $1", device_id
         )
-        # Vnesi nove
+        # Insert new ones
         await conn.executemany(
             """INSERT INTO discovery_results 
                    (device_id, oid, raw_value, category, selected)
@@ -428,9 +428,9 @@ async def apply_wizard_selection(
     save_as_profile: str | None = None,
 ) -> dict[str, Any]:
     """
-    Uporabi izbor iz wizard-a — vnese izbrane OID-je v device_oids.
-    Opcijsko shrani kot nov vendor profil v custom/.
-    
+    Apply wizard selection — insert selected OIDs into device_oids.
+    Optionally save as a new vendor profile in custom/.
+
     selected_oids format:
         [{"oid": "...", "label": "...", "unit": "...", "category": "..."}, ...]
     """
@@ -457,7 +457,7 @@ async def apply_wizard_selection(
             except Exception:
                 continue
 
-        # Posodobi discovery_results.selected
+        # Update discovery_results.selected
         await conn.execute(
             "UPDATE discovery_results SET selected = FALSE WHERE device_id = $1",
             device_id
@@ -470,7 +470,7 @@ async def apply_wizard_selection(
                 device_id, selected_oid_list
             )
 
-        # Posodobi discovery status
+        # Update discovery status
         await conn.execute(
             "UPDATE devices SET discovery_status = 'completed' WHERE id = $1",
             device_id
@@ -508,7 +508,7 @@ async def get_discovery_results(
     pool: asyncpg.Pool,
     device_id: int,
 ) -> list[dict]:
-    """Vrni shranjene discovery rezultate za wizard prikaz."""
+    """Return saved discovery results for wizard display."""
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             """SELECT oid, oid_name, raw_value, category, selected, discovered_at
@@ -521,19 +521,19 @@ async def get_discovery_results(
 
 
 # ════════════════════════════════════════════════════════════════════════════════
-# Compatibility stubs — zahtevano iz main.py importa
+# Compatibility stubs — required by main.py imports
 # ════════════════════════════════════════════════════════════════════════════════
 
 SYS_OIDS = BASE_OIDS
 
 
 def snmp_get(host: str, community: str, oid: str, version: str = "2c") -> str | None:
-    """Sync snmp_get — wrapper okoli obstoječe _snmp_get funkcije."""
+    """Sync snmp_get — wrapper around existing _snmp_get function."""
     return _snmp_get(host, community, oid, version)
 
 
 async def find_vendor_profile(pool, sys_object_id: str) -> dict | None:
-    """Poišči vendor profil na podlagi sysObjectID."""
+    """Find vendor profile based on sysObjectID."""
     detected = None
     for prefix, profile_name in VENDOR_OID_MAP.items():
         if sys_object_id.startswith(prefix) or sys_object_id.startswith("." + prefix):
@@ -558,12 +558,12 @@ async def find_vendor_profile(pool, sys_object_id: str) -> dict | None:
 
 
 async def apply_vendor_templates(pool, device_id: int, profile: dict) -> int:
-    """Alias za _insert_profile_oids."""
+    """Alias for _insert_profile_oids."""
     return await _insert_profile_oids(pool, device_id, profile)
 
 
 async def wizard_confirm(pool, device_id: int, selections: list[dict]) -> int:
-    """Potrdi izbiro OID-jev iz wizard-a."""
+    """Confirm OID selection from wizard."""
     if not selections:
         return 0
     normalized = [

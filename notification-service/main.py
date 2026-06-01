@@ -32,16 +32,16 @@ async def get_cfg():
 def cooldown_ok(device_id, alert_type, channel, resolved=False):
     key = f"{device_id}:{alert_type}:{channel}"
     if resolved:
-        # REŠENO - pošlji samo če je bil prej alarm poslan (key obstaja)
-        # in resetiraj cooldown da bo naslednji alarm spet poslan
+        # RESOLVED - send only if an alarm was previously fired (key exists)
+        # and reset cooldown so the next alarm is sent again
         if key not in _cooldown:
-            log.info(f"Preskočeno REŠENO (ni bil alarm) za {device_id}:{alert_type}")
+            log.info(f"Skipped RESOLVED (no prior alarm) for {device_id}:{alert_type}")
             return False
-        del _cooldown[key]  # Reset cooldown za naslednji alarm
+        del _cooldown[key]  # Reset cooldown for the next alarm
         return True
-    # ALARM - cooldown preveri
+    # ALARM - check cooldown
     if time.monotonic() - _cooldown.get(key, 0) < COOLDOWN_SEC:
-        log.info(f"Cooldown {channel} za {device_id}:{alert_type}")
+        log.info(f"Cooldown {channel} for {device_id}:{alert_type}")
         return False
     _cooldown[key] = time.monotonic()
     return True
@@ -59,10 +59,10 @@ async def send_email(cfg, subject, body, device_id, alert_type, resolved=False):
             hostname=cfg.get("email_host","localhost"), port=int(cfg.get("email_port","587")),
             username=cfg.get("email_user",""), password=cfg.get("email_pass",""),
             start_tls=True)
-        log.info(f"Email poslan: {subject}")
+        log.info(f"Email sent: {subject}")
         return True
     except Exception as e:
-        log.error(f"Email napaka: {e}")
+        log.error(f"Email error: {e}")
         return False
 
 async def send_telegram(cfg, message, device_id, alert_type, resolved=False):
@@ -76,10 +76,10 @@ async def send_telegram(cfg, message, device_id, alert_type, resolved=False):
             r = await client.post(f"https://api.telegram.org/bot{token}/sendMessage",
                 json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"})
             r.raise_for_status()
-        log.info("Telegram poslan")
+        log.info("Telegram sent")
         return True
     except Exception as e:
-        log.error(f"Telegram napaka: {e}")
+        log.error(f"Telegram error: {e}")
         return False
 
 async def send_webhook(cfg, payload, device_id, alert_type, resolved=False):
@@ -96,10 +96,10 @@ async def send_webhook(cfg, payload, device_id, alert_type, resolved=False):
         async with httpx.AsyncClient(timeout=10) as client:
             r = await client.post(url, json=body)
             r.raise_for_status()
-        log.info(f"Webhook poslan ({wtype})")
+        log.info(f"Webhook sent ({wtype})")
         return True
     except Exception as e:
-        log.error(f"Webhook napaka: {e}")
+        log.error(f"Webhook error: {e}")
         return False
 
 @app.on_event("startup")
@@ -119,7 +119,7 @@ async def startup():
                 ]
                 for k,v in defaults:
                     await conn.execute("INSERT INTO notification_config (key,value) VALUES ($1,$2) ON CONFLICT DO NOTHING", k, v)
-            log.info("Notification service zagnan!")
+            log.info("Notification service started!")
             return
         except Exception as e:
             log.warning(f"DB attempt {i+1}/10: {e}")
@@ -128,16 +128,16 @@ async def startup():
 @app.post("/notify")
 async def notify(payload: dict):
     device_id = payload.get("device_id", 0)
-    device_name = payload.get("device_name", "Neznana")
+    device_name = payload.get("device_name", "Unknown")
     alert_type = payload.get("alert_type", "unknown")
     severity = payload.get("severity", "warning")
     message = payload.get("message", "")
     resolved = payload.get("resolved", False)
     cfg = await get_cfg()
     emoji = "✅" if resolved else ("🔴" if severity == "critical" else "🟡")
-    status = "REŠENO" if resolved else "ALARM"
+    status = "RESOLVED" if resolved else "ALARM"
     subject = f"{emoji} [{status}] {device_name} — {alert_type.upper()}"
-    body = f"Naprava: {device_name}\nAlarm: {alert_type}\nStatus: {status}\nSporočilo: {message}\nČas: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    body = f"Device: {device_name}\nAlert: {alert_type}\nStatus: {status}\nMessage: {message}\nTime: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
     tg_msg = f"{emoji} <b>{status}: {device_name}</b>\n<code>{alert_type}</code>\n{message}"
     wh_payload = {**payload, "message": f"{emoji} {status}: {device_name} — {message}", "timestamp": datetime.now().isoformat()}
     results = await asyncio.gather(
@@ -151,7 +151,7 @@ async def notify(payload: dict):
             results,
             ["email_enabled","telegram_enabled","webhook_enabled"]
         ):
-            # Beležimo samo če je kanal omogočen
+            # Log only if channel is enabled
             if cfg.get(enabled_key) == "true":
                 await conn.execute(
                     "INSERT INTO notification_log (device_id,alert_type,channel,message,success) VALUES ($1,$2,$3,$4,$5)",
@@ -174,15 +174,15 @@ async def update_config(updates: dict):
 @app.get("/test/{channel}")
 async def test_channel(channel: str):
     cfg = await get_cfg()
-    _cooldown.clear()  # Reset cooldown za test
+    _cooldown.clear()  # Reset cooldown for test
     if channel == "email":
-        ok = await send_email(cfg, "🧪 Test NetMon", "Test sporočilo iz Net-SNMPMon", 0, "test")
+        ok = await send_email(cfg, "🧪 Test NetMon", "Test message from Net-SNMPMon", 0, "test")
     elif channel == "telegram":
         ok = await send_telegram(cfg, "🧪 <b>Test Net-SNMPMon</b>\nNotification service deluje!", 0, "test")
     elif channel == "webhook":
         ok = await send_webhook(cfg, {"message": "🧪 Test Net-SNMPMon"}, 0, "test")
     else:
-        raise HTTPException(400, f"Neznan kanal: {channel}")
+        raise HTTPException(400, f"Unknown channel: {channel}")
     return {"channel": channel, "success": ok}
 
 @app.get("/log")

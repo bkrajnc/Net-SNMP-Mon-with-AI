@@ -24,12 +24,12 @@ async def create_pool_with_retry():
     for attempt in range(10):
         try:
             p = await asyncpg.create_pool(**DB_CONFIG, min_size=3, max_size=20)
-            print("DB povezava uspesna!")
+            print("DB connection successful!")
             return p
         except Exception as e:
             print(f"DB ({attempt+1}/10): {e}")
             await asyncio.sleep(3)
-    raise RuntimeError("DB ni dosegljiva!")
+    raise RuntimeError("DB is not reachable!")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -68,7 +68,7 @@ async def get_devices():
 
 @app.post("/api/devices/test-snmp")
 async def test_snmp(body: dict):
-    """Testiraj SNMP povezavo z danim credentialom."""
+    """Test SNMP connection with the given credential."""
     import subprocess
     ip = body.get("ip","").replace("/32","")
     credential_id = body.get("credential_id")
@@ -81,11 +81,11 @@ async def test_snmp(body: dict):
                 int(credential_id)
             )
             if not cred:
-                return {"ok": False, "error": "Credential ne obstaja"}
+                return {"ok": False, "error": "Credential not found"}
             version   = cred["snmp_version"] or "2c"
             community = cred["snmp_community"] or "public"
         else:
-            return {"ok": False, "error": "Ni credentiala"}
+            return {"ok": False, "error": "No credential provided"}
 
     try:
         r = subprocess.run(
@@ -101,10 +101,10 @@ async def test_snmp(body: dict):
 
 @app.put("/api/devices/{device_id}")
 async def update_device(device_id: int, device: dict):
-    """Posodobi napravo — ime, IP, SNMP nastavitve, credential, lokacija."""
+    """Update device — name, IP, SNMP settings, credential, location."""
     async with pool.acquire() as conn:
         credential_id = device.get("credential_id") or None
-        # Če je credential — poberi community in version iz njega
+        # If credential provided — fetch community and version from it
         if credential_id:
             cred = await conn.fetchrow(
                 "SELECT snmp_version, snmp_community FROM credentials WHERE id=$1",
@@ -169,7 +169,7 @@ async def get_device(device_id: int):
 async def add_device(device: dict):
     import socket as _socket
     from urllib.parse import urlparse
-    # Za HTTP naprave - resolviraj pravi IP iz URL
+    # For HTTP devices — resolve actual IP from URL
     if device.get("monitor_type") == "http" and device.get("url"):
         try:
             hostname = urlparse(device["url"]).hostname or ""
@@ -180,7 +180,7 @@ async def add_device(device: dict):
             print(f"[API] DNS resolve failed: {e}")
             device["ip_address"] = "0.0.0.1"
     async with pool.acquire() as conn:
-        # Preberi community iz credentials če je podan credential_id
+        # Read community from credentials if credential_id is provided
         community    = device.get("snmp_community", "public")
         snmp_version = device.get("snmp_version", "2c")
         cred_id = device.get("credential_id")
@@ -207,7 +207,7 @@ async def add_device(device: dict):
             )
         except Exception as e:
             if "unique" in str(e).lower() or "duplicate" in str(e).lower():
-                raise HTTPException(409, f"Naprava s tem IP in monitor tipom že obstaja")
+                raise HTTPException(409, "Device with this IP and monitor type already exists")
             raise HTTPException(500, str(e))
     return {"id": row["id"], "status": "created"}
 
@@ -235,7 +235,7 @@ async def get_thresholds(device_id: int):
 
 @app.put("/api/devices/{device_id}/thresholds")
 async def save_threshold(device_id: int, body: dict):
-    """Shrani ali posodobi threshold za eno metriko."""
+    """Save or update threshold for one metric."""
     async with pool.acquire() as conn:
         await conn.execute("""
             INSERT INTO device_thresholds 
@@ -267,7 +267,7 @@ async def delete_threshold(device_id: int, metric_name: str):
 
 @app.get("/api/thresholds/all")
 async def get_all_thresholds():
-    """Vse aktivne thresholds za poller."""
+    """All active thresholds for poller."""
     async with pool.acquire() as conn:
         rows = await conn.fetch("""
             SELECT t.*, d.name as device_name, d.notify_enabled
@@ -279,7 +279,7 @@ async def get_all_thresholds():
 
 @app.put("/api/devices/{device_id}/notify")
 async def set_notify(device_id: int, body: dict):
-    """Vklopi/izklopi notifikacije za napravo."""
+    """Enable/disable notifications for device."""
     async with pool.acquire() as conn:
         await conn.execute(
             "UPDATE devices SET notify_enabled=$1 WHERE id=$2",
@@ -317,7 +317,7 @@ async def proxy_notify_log(limit: int = 50):
 # ── METRICS ───────────────────────────────────────────────────────────────────
 @app.get("/api/metrics/{device_id}")
 async def get_metrics(device_id: int, metric: str = "cpu_util", hours: int = 24):
-    # Poskusi vse variante imena (original, _bps, lowercase z podčrtaji)
+    # Try all name variants (original, _bps, lowercase with underscores)
     def name_variants(m):
         snake = m.lower().replace(" ", "_")
         snake_hc = snake.replace("if_in_octets_hc", "if_in_hc").replace("if_out_octets_hc", "if_out_hc")
@@ -354,7 +354,7 @@ async def get_latest_metrics(device_id: int):
 async def get_monitor_status():
     """Batch endpoint - vrne vse ping+http naprave z metrikami v enem klicu."""
     async with pool.acquire() as conn:
-        # Vse monitor naprave
+        # All monitored devices
         devices = await conn.fetch("""
             SELECT id, name, ip_address::text, monitor_type, url, reachable
             FROM devices
@@ -367,7 +367,7 @@ async def get_monitor_status():
 
         device_ids = [d["id"] for d in devices]
 
-        # Zadnje metrike za vse naprave hkrati - EN SQL klic!
+        # Latest metrics for all devices at once — ONE SQL call!
         latest = await conn.fetch("""
             SELECT DISTINCT ON (device_id, metric_name)
                 device_id, metric_name, metric_value, time
@@ -376,7 +376,7 @@ async def get_monitor_status():
             ORDER BY device_id, metric_name, time DESC
         """, device_ids)
 
-        # Zgodovina za sparkline - zadnji 2 uri, EN SQL klic!
+        # History for sparkline — last 2 hours, ONE SQL call!
         history = await conn.fetch("""
             SELECT device_id, metric_name, metric_value, time
             FROM snmp_metrics
@@ -386,7 +386,7 @@ async def get_monitor_status():
             ORDER BY device_id, metric_name, time ASC
         """, device_ids)
 
-    # Grupiranje metrik po device_id
+    # Group metrics by device_id
     metrics_map = {}
     for r in latest:
         did = r["device_id"]
@@ -394,7 +394,7 @@ async def get_monitor_status():
             metrics_map[did] = {}
         metrics_map[did][r["metric_name"]] = r["metric_value"]
 
-    # Grupiranje zgodovine po device_id
+    # Group history by device_id
     history_map = {}
     for r in history:
         did = r["device_id"]
@@ -405,7 +405,7 @@ async def get_monitor_status():
             "value": r["metric_value"]
         })
 
-    # Sestavi rezultat
+    # Build result
     result = {"ping": [], "http": []}
     for d in devices:
         did = d["id"]
@@ -434,7 +434,7 @@ async def get_syslog(
     conditions = []
     params = []; idx = 1
 
-    # Časovni filter
+    # Time filter
     if date_from and date_to:
         conditions.append(f"received_at >= ${idx}::timestamptz"); params.append(date_from); idx+=1
         conditions.append(f"received_at <= ${idx}::timestamptz"); params.append(date_to); idx+=1
@@ -466,7 +466,7 @@ async def get_syslog(
 
 @app.get("/api/syslog/sources")
 async def get_syslog_sources():
-    """Vrni seznam unikatnih source IP-jev iz syslog."""
+    """Return list of unique source IPs from syslog."""
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             """SELECT DISTINCT source_ip::text as ip FROM syslog_events
@@ -515,7 +515,7 @@ async def resolve_alert(alert_id: int):
 
 @app.get("/api/alerts/snooze")
 async def get_snooze():
-    """Vrni čas do kdaj so obvestila utišana"""
+    """Return snooze-until timestamp."""
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             "SELECT value FROM notification_config WHERE key='snooze_until' LIMIT 1"
@@ -526,7 +526,7 @@ async def get_snooze():
 
 @app.post("/api/alerts/snooze")
 async def set_snooze(body: dict):
-    """Nastavi snooze za X minut"""
+    """Set snooze for X minutes."""
     import datetime
     minutes = int(body.get("minutes", 60))
     until = (datetime.datetime.utcnow() + datetime.timedelta(minutes=minutes)).isoformat()
@@ -572,7 +572,7 @@ async def update_credential(cred_id: int, cred: dict):
     async with pool.acquire() as conn:
         row = await conn.fetchrow("SELECT id FROM credentials WHERE id=$1", cred_id)
         if not row: raise HTTPException(404, "Not found")
-        # Posodobi community samo če ni prazen (ne prepiši z ***)
+        # Update community only if not empty (do not overwrite with ***)
         if cred.get("snmp_community") and "*" not in cred["snmp_community"]:
             await conn.execute("""
                 UPDATE credentials SET name=$1, snmp_version=$2, snmp_community=$3,
@@ -668,7 +668,7 @@ async def discovery_scan2(req: dict):
     try:
         targets = await _get_targets(req.get("scan_type","single"), req.get("ip",""))
     except Exception as e:
-        raise HTTPException(400, f"Napaka v IP formatu: {e}")
+        raise HTTPException(400, f"Invalid IP format: {e}")
 
     async with pool.acquire() as conn:
         mon_rows = await conn.fetch("SELECT ip_address::text FROM devices WHERE enabled=TRUE")
@@ -697,11 +697,11 @@ async def discovery_scan2(req: dict):
 
 @app.post("/api/discovery/scan_stream")
 async def discovery_scan_stream(req: dict):
-    """SSE stream — vrača naprave sproti ko jih najde."""
+    """SSE stream — yields devices as they are found."""
     try:
         targets = await _get_targets(req.get("scan_type","single"), req.get("ip",""))
     except Exception as e:
-        raise HTTPException(400, f"Napaka: {e}")
+        raise HTTPException(400, f"Error: {e}")
 
     async with pool.acquire() as conn:
         mon_rows = await conn.fetch("SELECT ip_address::text FROM devices WHERE enabled=TRUE")
@@ -717,7 +717,7 @@ async def discovery_scan_stream(req: dict):
     total = len(targets)
 
     async def generate():
-        # Pošlji total na začetku
+        # Send total count at the start
         yield f"data: {json.dumps({'type':'start','total':total})}\n\n"
 
         sem = asyncio.Semaphore(32)
@@ -764,7 +764,7 @@ async def discovery_add(req: dict):
             if cred:
                 community    = cred["snmp_community"] or "public"
                 snmp_version = cred["snmp_version"] or "2c"
-        # Override iz requesta (če je podan)
+        # Override from request (if provided)
         if req.get("snmp_version"): snmp_version = req["snmp_version"]
         row = await conn.fetchrow(
             """INSERT INTO devices (name, ip_address, device_type, vendor, snmp_community, snmp_version)
@@ -792,8 +792,7 @@ async def ws_syslog(websocket: WebSocket):
         while True: await websocket.receive_text()
     except WebSocketDisconnect:
         manager.disconnect(websocket)
-# ── DODAJ NA KONEC main.py ────────────────────────────────────────────────────
-# OID KATEGORIJE, PREDLOGE, DEVICE OID-i, DISCOVERY
+# ── OID CATEGORIES, TEMPLATES, DEVICE OIDs, DISCOVERY ────────────────────────
 
 @app.get("/api/oid/categories")
 async def get_oid_categories():
@@ -816,7 +815,7 @@ async def get_oid_templates(vendor: str | None = None):
 
 @app.get("/api/oid/device/{device_id}/active")
 async def get_active_device_oids(device_id: int):
-    """Vrni vse aktivne OID-e za napravo (tier 1) - vključno s custom."""
+    """Return all active OIDs for device (tier 1) — including custom."""
     async with pool.acquire() as conn:
         rows = await conn.fetch("""
             SELECT
@@ -847,7 +846,7 @@ async def get_active_device_oids(device_id: int):
 
 @app.put("/api/oid/device/{device_id}/active/{oid_id}")
 async def update_active_oid(device_id: int, oid_id: int, data: dict):
-    """Posodobi ime, enoto ali status OID-a."""
+    """Update name, unit or status of an OID."""
     async with pool.acquire() as conn:
         if 'enabled' in data:
             await conn.execute(
@@ -865,7 +864,7 @@ async def update_active_oid(device_id: int, oid_id: int, data: dict):
 
 @app.delete("/api/oid/device/{device_id}/active/{oid_id}")
 async def delete_active_oid(device_id: int, oid_id: int):
-    """Izbriši OID iz monitoringa."""
+    """Remove OID from monitoring."""
     async with pool.acquire() as conn:
         await conn.execute(
             "DELETE FROM device_oids WHERE id=$1 AND device_id=$2",
@@ -874,7 +873,7 @@ async def delete_active_oid(device_id: int, oid_id: int):
 
 @app.get("/api/oid/device/{device_id}")
 async def get_device_oids(device_id: int):
-    """Vrni vse OID predloge z info ali so aktivne za to napravo."""
+    """Return all OID templates with flag whether active for this device."""
     async with pool.acquire() as conn:
         rows = await conn.fetch("""
             SELECT t.*,
@@ -892,7 +891,7 @@ async def get_device_oids(device_id: int):
         """, device_id)
     result = [dict(r) for r in rows]
     for r in result:
-        r['supported'] = None  # bo nastavljen z discovery
+        r['supported'] = None  # will be set by discovery
     return result
 
 @app.post("/api/oid/device/{device_id}/enable")
@@ -924,7 +923,7 @@ async def add_custom_oid(device_id: int, req: dict):
 
 @app.post("/api/oid/discover/{device_id}")
 async def discover_device_oids(device_id: int):
-    """SSE stream — preizkusi katere OID-e naprava podpira."""
+    """SSE stream — test which OIDs the device supports."""
     import json
     async with pool.acquire() as conn:
         device = await conn.fetchrow(
@@ -953,7 +952,7 @@ async def discover_device_oids(device_id: int):
 
         for i, tmpl in enumerate(templates):
             oid = tmpl["oid"]
-            # Odstrani trailing .0 za test
+            # Strip trailing .0 for test
             test_oid = oid.rstrip('.0') if oid.endswith('.0') else oid
             result = False
             try:
@@ -976,13 +975,12 @@ async def discover_device_oids(device_id: int):
 
     return StreamingResponse(generate(), media_type="text/event-stream",
                              headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
-# ── DODAJ NA KONEC main.py ────────────────────────────────────────────────────
 
 @app.get("/api/metrics/{device_id}/interfaces")
 async def get_interface_metrics(device_id: int, hours: int = 6):
-    """Vrni interface podatke z zgodovino za grafe."""
+    """Return interface data with history for graphs."""
     async with pool.acquire() as conn:
-        # Najdi vse interface indekse ki imajo bps podatke
+        # Find all interface indexes that have bps data
         idx_rows = await conn.fetch("""
             SELECT DISTINCT
                 regexp_replace(metric_name, '^if_in_hc\.(.+)_bps$', '\\1') as idx
@@ -999,7 +997,7 @@ async def get_interface_metrics(device_id: int, hours: int = 6):
         for row in idx_rows:
             idx = row['idx']
 
-            # Zadnji bps
+            # Latest bps
             in_bps_row = await conn.fetchrow("""
                 SELECT metric_value FROM snmp_metrics
                 WHERE device_id=$1 AND metric_name=ANY($2::text[])
@@ -1019,7 +1017,7 @@ async def get_interface_metrics(device_id: int, hours: int = 6):
                 ORDER BY time DESC LIMIT 1
             """, device_id, f"if_status.{idx}")
 
-            # Total (absolutna vrednost)
+            # Total (absolute value)
             in_total_row = await conn.fetchrow("""
                 SELECT metric_value FROM snmp_metrics
                 WHERE device_id=$1 AND metric_name=ANY($2::text[])
@@ -1032,7 +1030,7 @@ async def get_interface_metrics(device_id: int, hours: int = 6):
                 ORDER BY time DESC LIMIT 1
             """, device_id, [f"if_out_hc.{idx}", f"IF Out Octets.{idx}"])
 
-            # Zgodovina za grafe (samo za porte z prometom)
+            # History for graphs (only ports with traffic)
             in_bps = in_bps_row['metric_value'] if in_bps_row else 0
             out_bps = out_bps_row['metric_value'] if out_bps_row else 0
 
@@ -1069,13 +1067,14 @@ async def get_interface_metrics(device_id: int, hours: int = 6):
                 "visible":   False,
             })
 
-    # Sortiraj po idx
+    # Sort by idx
     interfaces.sort(key=lambda x: int(x['idx']) if x['idx'].isdigit() else 0)
     return interfaces
-# ── DODAJ NA KONEC main.py ────────────────────────────────────────────────────
-# SNMP WALK DISCOVERY — full walk + klasifikacija + shranjevanje
 
-# OID -> MIB/ime mapping za znane OID-e
+
+# ── SNMP WALK DISCOVERY — full walk + classification + storage ────────────────
+
+# OID -> MIB/name mapping for known OIDs
 OID_KNOWN = {
     "1.3.6.1.2.1.1.1.0":  {"name": "sysDescr",       "group": "System",    "type": "info"},
     "1.3.6.1.2.1.1.3.0":  {"name": "sysUpTime",      "group": "System",    "type": "gauge",   "unit": "uptime"},
@@ -1118,8 +1117,8 @@ OID_KNOWN = {
 }
 
 def classify_oid(oid_str: str, value_str: str) -> dict:
-    """Klasificiraj OID — določi tip, skupino in ime."""
-    # Preveri znane OID-e (brez indeksa)
+    """Classify OID — determine type, group and name."""
+    # Check known OIDs (without index)
     for known_oid, info in OID_KNOWN.items():
         if oid_str.startswith(known_oid.rstrip('.0')):
             result = info.copy()
@@ -1127,10 +1126,10 @@ def classify_oid(oid_str: str, value_str: str) -> dict:
             result['value'] = value_str
             return result
 
-    # Avtomatska klasifikacija po vrednosti
+    # Auto-classify by value
     try:
         num = float(value_str)
-        # Določi skupino po OID prefiksu
+        # Determine group by OID prefix
         if oid_str.startswith("1.3.6.1.2.1.2.") or oid_str.startswith("1.3.6.1.2.1.31."):
             group = "Interface"
         elif oid_str.startswith("1.3.6.1.2.1.25."):
@@ -1144,7 +1143,7 @@ def classify_oid(oid_str: str, value_str: str) -> dict:
         else:
             group = "Other"
 
-        # Tip po vrednosti
+        # Type by value
         if num > 1e9:
             oid_type = "counter"
         elif 0 <= num <= 100 and oid_str.endswith('.0'):
@@ -1174,8 +1173,8 @@ def classify_oid(oid_str: str, value_str: str) -> dict:
 @app.post("/api/oid/walk/{device_id}")
 async def walk_device_oids(device_id: int):
     """
-    Full SNMP walk na napravi — SSE stream.
-    Vrača vse OID-e z vrednostmi, klasificirane po tipu.
+    Full SNMP walk on device — SSE stream.
+    Returns all OIDs with values, classified by type.
     """
     import json as _json
 
@@ -1230,7 +1229,7 @@ async def walk_device_oids(device_id: int):
                         stop = True
                         break
 
-                    # Preskoci prazne vrednosti
+                    # Skip empty values
                     if val_str.strip() == "" or val_str == "0x":
                         current = oid_str
                         count += 1
@@ -1260,7 +1259,7 @@ async def walk_device_oids(device_id: int):
 
 @app.post("/api/oid/save/{device_id}")
 async def save_discovered_oids(device_id: int, req: dict):
-    """Shrani izbrane OID-e iz walk discovery za monitoring."""
+    """Save selected OIDs from walk discovery for monitoring."""
     oids = req.get("oids", [])
     saved = 0
 
@@ -1272,7 +1271,7 @@ async def save_discovered_oids(device_id: int, req: dict):
             disp    = oid_def.get("display_type", "gauge")
             is_tbl  = oid_def.get("is_table", False)
 
-            # Preveri ali OID že obstaja kot template
+            # Check if OID already exists as template
             tmpl = await conn.fetchrow(
                 "SELECT id FROM oid_templates WHERE oid=$1", oid
             )
@@ -1280,7 +1279,7 @@ async def save_discovered_oids(device_id: int, req: dict):
             if tmpl:
                 tmpl_id = tmpl["id"]
             else:
-                # Ustvari nov template
+                # Create new template
                 row = await conn.fetchrow(
                     """INSERT INTO oid_templates
                        (category_id, name, oid, unit, vendor, is_table, description)
@@ -1293,7 +1292,7 @@ async def save_discovered_oids(device_id: int, req: dict):
                 )
                 tmpl_id = row["id"]
 
-            # Dodaj v device_oids
+            # Add to device_oids
             await conn.execute(
                 """INSERT INTO device_oids (device_id, oid_template_id, enabled)
                    VALUES ($1,$2,TRUE)
@@ -1305,16 +1304,16 @@ async def save_discovered_oids(device_id: int, req: dict):
     return {"status": "saved", "count": saved}
 
 
-# ── INTERFACE NAMES - posodobljen endpoint ────────────────────────────────────
+# ── INTERFACE NAMES — updated endpoint ───────────────────────────────────────
 
-# Vmesniki ki jih filtriramo (loopback, virtual, internal)
+# Interfaces filtered out (loopback, virtual, internal)
 IF_FILTER_OUT = [
     'lo', 'loop', 'imq', 'npi', 'teql', 'sit', 'tunl',
     'gre', 'ip6tnl', 'dummy', 'bond', 'ifb'
 ]
 
 def should_filter_interface(descr: str, name: str) -> bool:
-    """Vrni True če vmesnik NI zanimiv za monitoring."""
+    """Return True if interface should be filtered out."""
     d = (descr or '').lower()
     n = (name or '').lower()
     for f in IF_FILTER_OUT:
@@ -1323,7 +1322,7 @@ def should_filter_interface(descr: str, name: str) -> bool:
     return False
 
 def friendly_name(idx: str, descr: str, name: str) -> str:
-    """Vrni prijazno ime vmesnika."""
+    """Return a friendly interface name."""
     if descr and descr.strip():
         # Extreme: "X440-24t Port 1" -> "Port 1"
         if 'port' in descr.lower():
@@ -1338,16 +1337,16 @@ def friendly_name(idx: str, descr: str, name: str) -> str:
 
 @app.get("/api/metrics/{device_id}/interfaces/v2")
 async def get_interface_metrics_v2(device_id: int, hours: int = 6, show_virtual: bool = False):
-    """Vrni interface podatke z pravimi imeni."""
+    """Return interface data with proper names."""
     async with pool.acquire() as conn:
-        # Poberi interface imena
+        # Fetch interface names
         if_names = await conn.fetch(
             "SELECT if_index, if_descr, if_name FROM interface_names WHERE device_id=$1",
             device_id
         )
         names_map = {r['if_index']: r for r in if_names}
 
-        # Najdi vse interface indekse z bps podatki
+        # Find all interface indexes with bps data
         idx_rows = await conn.fetch("""
             SELECT DISTINCT
                 CASE
@@ -1373,7 +1372,7 @@ async def get_interface_metrics_v2(device_id: int, hours: int = 6, show_virtual:
             descr = name_info.get('if_descr', '') if name_info else ''
             iname = name_info.get('if_name', '') if name_info else ''
 
-            # Filtriraj virtualne vmesnike
+            # Filter virtual interfaces
             if not show_virtual and should_filter_interface(descr, iname):
                 continue
 
@@ -1449,7 +1448,7 @@ async def get_interface_metrics_v2(device_id: int, hours: int = 6, show_virtual:
 
 @app.get("/api/devices/{device_id}/sysinfo")
 async def get_device_sysinfo(device_id: int):
-    """Vrni sys podatke — direkten SNMP GET + uptime iz DB."""
+    """Return system info — direct SNMP GET + uptime from DB."""
     import subprocess
 
     async with pool.acquire() as conn:
@@ -1472,7 +1471,7 @@ async def get_device_sysinfo(device_id: int):
 
     result = {}
 
-    # Uptime iz DB (že numeričen — ticks/100 = sekunde)
+    # Uptime from DB (already numeric — ticks/100 = seconds)
     if uptime_row:
         ticks = int(uptime_row['metric_value'])
         seconds = ticks // 100
@@ -1482,7 +1481,7 @@ async def get_device_sysinfo(device_id: int):
         result['sys_uptime'] = f"{days}d {hours}h {mins}m"
         result['sys_uptime_ticks'] = ticks
 
-    # Direkten SNMP GET za string OID-e
+    # Direct SNMP GET for string OIDs
     sys_oids = {
         '1.3.6.1.2.1.1.1.0': 'sys_descr',
         '1.3.6.1.2.1.1.5.0': 'sys_name',
@@ -1510,18 +1509,18 @@ async def get_energy(
     device_id: int,
     metrics: str,           # comma-separated metric names
     hours: float = 24,
-    from_ts: str = None,    # ISO timestamp, opcijsko
-    to_ts: str = None       # ISO timestamp, opcijsko
+    from_ts: str = None,    # ISO timestamp, optional
+    to_ts: str = None       # ISO timestamp, optional
 ):
-    """Izračunaj porabo energije (kWh) za podane metrike v časovnem obdobju.
-    Uporablja trapezoidno integracijo: SUM(W * interval_s) / 3600000
+    """Calculate energy consumption (kWh) for given metrics over a time period.
+    Uses trapezoidal integration: SUM(W * interval_s) / 3600000
     """
     metric_list = [m.strip() for m in metrics.split(",") if m.strip()]
     if not metric_list:
         return {"error": "No metrics specified"}
 
     async with pool.acquire() as conn:
-        # Določi časovni filter
+        # Determine time filter
         if from_ts and to_ts:
             time_filter = "AND time >= $3::timestamptz AND time <= $4::timestamptz"
             params = [device_id, metric_list, from_ts, to_ts]
@@ -1580,7 +1579,7 @@ async def get_energy(
 
 @app.get("/api/devices/{device_id}/dashboard")
 async def get_dashboard(device_id: int):
-    """Vrni grid layout. Če ne obstaja, migriraj iz device_widgets."""
+    """Return grid layout. Migrates from device_widgets if not found."""
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             "SELECT layout FROM device_dashboard WHERE device_id=$1", device_id
@@ -1592,7 +1591,7 @@ async def get_dashboard(device_id: int):
                 layout = json.loads(layout)
             return {"layout": layout}
 
-        # Migracija iz device_widgets
+        # Migration from device_widgets
         widgets = await conn.fetch("""
             SELECT metric_name, widget_type, position, width, label, settings
             FROM device_widgets WHERE device_id=$1 ORDER BY position
@@ -1601,7 +1600,7 @@ async def get_dashboard(device_id: int):
         if not widgets:
             return {"layout": []}
 
-        # Vsak widget = svoja vrstica, width določa cols
+        # Each widget = its own row, width determines cols
         rows = []
         for i, w in enumerate(widgets):
             cols = max(1, min(4, w["width"] or 1))
@@ -1609,14 +1608,14 @@ async def get_dashboard(device_id: int):
                       "widget_type": w["widget_type"],
                       "label": w["label"] or "",
                       "settings": dict(w["settings"] or {}) if isinstance(w["settings"], dict) else {}}]
-            # Prazne celice za preostale stolpce
+            # Empty cells for remaining columns
             for j in range(1, cols):
                 cells.append({"id": f"c{i}_{j}", "metric_name": None,
                               "widget_type": None, "label": "", "settings": {}})
             rows.append({"id": f"row_{i}", "height": 200, "cols": cols,
                          "cells": cells})
 
-        # Shrani migracijo
+        # Save migration
         import json
         await conn.execute("""
             INSERT INTO device_dashboard (device_id, layout)
@@ -1629,7 +1628,7 @@ async def get_dashboard(device_id: int):
 
 @app.post("/api/devices/{device_id}/dashboard")
 async def save_dashboard(device_id: int, body: dict):
-    """Shrani grid layout."""
+    """Save grid layout."""
     import json
     layout = body.get("layout", [])
     layout_str = json.dumps(layout) if not isinstance(layout, str) else layout
@@ -1642,9 +1641,8 @@ async def save_dashboard(device_id: int, body: dict):
     return {"ok": True}
 
 # ─── TOPOLOGY ─────────────────────────────────────────────────────────────────
-# Dodaj te endpointe v obstoječi main.py
 
-# SQL za inicializacijo (dodaj v init_db()):
+# SQL for initialization:
 TOPOLOGY_SQL = """
 CREATE TABLE IF NOT EXISTS topology_nodes (
     device_id   INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
@@ -1665,7 +1663,7 @@ CREATE TABLE IF NOT EXISTS topology_edges (
 
 @app.get("/api/topology")
 async def get_topology():
-    """Vrni shranjene pozicije node-ov in edge-e."""
+    """Return saved node positions and edges."""
     async with pool.acquire() as conn:
         node_rows = await conn.fetch("SELECT device_id as id, x, y, icon_url FROM topology_nodes")
         edge_rows = await conn.fetch(
@@ -1679,10 +1677,10 @@ async def get_topology():
 
 @app.post("/api/topology/save")
 async def save_topology(data: dict):
-    """Shrani pozicije node-ov in edge-e."""
+    """Save node positions and edges."""
     async with pool.acquire() as conn:
         async with conn.transaction():
-            # Shrani pozicije
+            # Save positions
             for n in data.get("nodes", []):
                 await conn.execute(
                     """INSERT INTO topology_nodes (device_id, x, y, icon_url, updated_at)
@@ -1690,7 +1688,7 @@ async def save_topology(data: dict):
                        ON CONFLICT (device_id) DO UPDATE SET x=$2, y=$3, icon_url=$4, updated_at=NOW()""",
                     n["id"], n["x"], n["y"], n.get("icon_url")
                 )
-            # Shrani edge-e — briši stare, vstavi nove
+            # Save edges — delete old, insert new
             await conn.execute("DELETE FROM topology_edges")
             for e in data.get("edges", []):
                 await conn.execute(
@@ -1706,17 +1704,17 @@ async def save_topology(data: dict):
 @app.post("/api/topology/lldp-scan")
 async def lldp_scan():
     """
-    LLDP scan vseh naprav — poizvedba LLDP-MIB.
-    Vrne seznam odkritih povezav.
+    LLDP scan of all devices — queries LLDP-MIB.
+    Returns list of discovered links.
     """
     import asyncio
     from easysnmp import Session, EasySNMPTimeoutError, EasySNMPError
 
     # LLDP OID-i
-    LLDP_REM_SYSNAME  = '1.0.8802.1.1.2.1.4.1.1.9'   # Ime soseda
-    LLDP_REM_PORTID   = '1.0.8802.1.1.2.1.4.1.1.7'   # Port ID soseda
-    LLDP_REM_MGMT_IP  = '1.0.8802.1.1.2.1.4.2.1.4'   # Management IP soseda
-    LLDP_LOC_PORTID   = '1.0.8802.1.1.2.1.3.7.1.3'   # Lokalni port description
+    LLDP_REM_SYSNAME  = '1.0.8802.1.1.2.1.4.1.1.9'   # Neighbor name
+    LLDP_REM_PORTID   = '1.0.8802.1.1.2.1.4.1.1.7'   # Neighbor port ID
+    LLDP_REM_MGMT_IP  = '1.0.8802.1.1.2.1.4.2.1.4'   # Neighbor management IP
+    LLDP_LOC_PORTID   = '1.0.8802.1.1.2.1.3.7.1.3'   # Local port description
 
     async with pool.acquire() as conn:
         devices = await conn.fetch(
@@ -1729,7 +1727,7 @@ async def lldp_scan():
     links = []
 
     def scan_device(dev):
-        """Sinhroni SNMP LLDP walk za eno napravo."""
+        """Synchronous SNMP LLDP walk for one device."""
         dev_links = []
         try:
             community = dev['snmp_community'] or 'public'
@@ -1770,7 +1768,7 @@ async def lldp_scan():
                     if len(parts) >= 4:
                         key = '.'.join(parts[:3])  # time_mark.local_port.remote_idx
                         if ip_entry.value and ip_entry.value != '':
-                            # Sestavi IP iz zadnjih 4 oktektov
+                            # Build IP from last 4 octets
                             ip_parts = parts[-4:]
                             rem_ips[key] = '.'.join(ip_parts)
             except Exception:
@@ -1797,7 +1795,7 @@ async def lldp_scan():
 
         return dev_links
 
-    # Vzporedno scannaj vse naprave
+    # Scan all devices in parallel
     loop = asyncio.get_event_loop()
     import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
@@ -1807,7 +1805,7 @@ async def lldp_scan():
     for dev_links in results:
         links.extend(dev_links)
 
-    # Dedupliciraj (A→B == B→A)
+    # Deduplicate (A→B == B→A)
     seen = set()
     unique_links = []
     for link in links:
@@ -1818,17 +1816,16 @@ async def lldp_scan():
 
     return {"links": unique_links, "count": len(unique_links)}
 
-# ─── TOPOLOGY INTERFACE ENDPOINTI ────────────────────────────────────────────
-# Dodaj v main.py (na konec, pred if __name__ == "__main__")
+# ─── TOPOLOGY INTERFACE ENDPOINTS ────────────────────────────────────────────
 
 @app.get("/api/devices/{device_id}/interfaces")
 async def get_device_interfaces(device_id: int):
     """
-    Vrni seznam interfaceov naprave z imenom, statusom in trenutnim bps.
-    Vir: interface_names tabela + zadnji snmp_metrics podatki.
+    Return list of device interfaces with name, status and current bps.
+    Source: interface_names table + latest snmp_metrics data.
     """
     async with pool.acquire() as conn:
-        # Poberi interface imena iz interface_names
+        # Fetch interface names from interface_names
         iface_rows = await conn.fetch("""
             SELECT if_index, if_name, if_descr, if_alias, if_speed
             FROM interface_names
@@ -1836,7 +1833,7 @@ async def get_device_interfaces(device_id: int):
             ORDER BY if_index::integer
         """, device_id)
 
-        # Poberi zadnji if_status za vsak interface
+        # Fetch latest if_status per interface
         status_rows = await conn.fetch("""
             SELECT DISTINCT ON (metric_name)
                 metric_name,
@@ -1848,7 +1845,7 @@ async def get_device_interfaces(device_id: int):
             ORDER BY metric_name, time DESC
         """, device_id)
 
-        # Poberi zadnji bps za vsak interface
+        # Fetch latest bps per interface
         bps_in_rows = await conn.fetch("""
             SELECT DISTINCT ON (metric_name)
                 metric_name,
@@ -1871,13 +1868,13 @@ async def get_device_interfaces(device_id: int):
             ORDER BY metric_name, time DESC
         """, device_id)
 
-    # Zgradi slovar status po idx
+    # Build status map by idx
     status_map = {}
     for r in status_rows:
         idx = r['metric_name'].replace('if_status.', '')
         status_map[idx] = int(r['metric_value'])  # 1=up, 2=down
 
-    # Zgradi slovar bps po idx
+    # Build bps maps by idx
     bps_in_map = {}
     for r in bps_in_rows:
         idx = r['metric_name'].replace('if_in_hc.', '').replace('_bps', '')
@@ -1888,7 +1885,7 @@ async def get_device_interfaces(device_id: int):
         idx = r['metric_name'].replace('if_out_hc.', '').replace('_bps', '')
         bps_out_map[idx] = r['metric_value']
 
-    # Če interface_names prazna, sestavi seznam iz snmp_metrics
+    # If interface_names is empty, build list from snmp_metrics
     if not iface_rows:
         all_idx = set(status_map.keys()) | set(bps_in_map.keys())
         result = []
@@ -1907,7 +1904,7 @@ async def get_device_interfaces(device_id: int):
             })
         return result
 
-    # Sestavi rezultat iz interface_names
+    # Build result iz interface_names
     result = []
     for row in iface_rows:
         idx = str(row['if_index'])
@@ -1933,9 +1930,9 @@ async def get_device_interfaces(device_id: int):
 @app.get("/api/topology/edge/{edge_id}/stats")
 async def get_edge_stats(edge_id: str):
     """
-    Vrni live stats za povezavo (edge).
-    edge_id format: 'lldp-{from_id}-{to_id}' ali 'manual-{from_id}-{to_id}'
-    Potrebuje from_if_idx in to_if_idx iz topology_edges.
+    Return live stats for a link (edge).
+    edge_id format: 'lldp-{from_id}-{to_id}' or 'manual-{from_id}-{to_id}'
+    Requires from_if_idx and to_if_idx from topology_edges.
     """
     async with pool.acquire() as conn:
         edge = await conn.fetchrow(
@@ -1959,7 +1956,7 @@ async def get_edge_stats(edge_id: str):
             """, device_id, f"{metric_prefix}.{if_idx}")
             return dict(row) if row else None
 
-        # Status obeh interfaceov
+        # Status of both interfaces
         from_status = await get_latest(from_id, from_if, 'if_status')
         to_status   = await get_latest(to_id,   to_if,   'if_status')
 
@@ -1969,7 +1966,7 @@ async def get_edge_stats(edge_id: str):
         to_in    = await get_latest(to_id,   to_if,   'if_in_hc')
         to_out   = await get_latest(to_id,   to_if,   'if_out_hc')
 
-        # Interface imena
+        # Interface names
         from_iface = await conn.fetchrow(
             "SELECT if_name, if_alias, if_speed FROM interface_names WHERE device_id=$1 AND if_index=$2",
             from_id, from_if
@@ -2033,7 +2030,7 @@ async def get_edge_stats(edge_id: str):
 
 @app.get("/api/topology/edge/{edge_id}/history")
 async def get_edge_history(edge_id: str, minutes: int = 60):
-    """Vrni časovni graf bps za oba konca povezave."""
+    """Return bps time graph for both ends of the link."""
     async with pool.acquire() as conn:
         edge = await conn.fetchrow(
             "SELECT from_id, to_id, from_if_idx, to_if_idx FROM topology_edges WHERE id=$1",
@@ -2081,7 +2078,7 @@ async def run_discovery_v2(device_id: int):
     async with pool.acquire() as conn:
         device = await conn.fetchrow("SELECT id FROM devices WHERE id = $1", device_id)
     if not device:
-        raise HTTPException(status_code=404, detail="Naprava ne obstaja")
+        raise HTTPException(status_code=404, detail="Device not found")
     return await discover_device(pool, device_id)
 
 @app.post("/api/devices/{device_id}/test_now")
@@ -2093,7 +2090,7 @@ async def test_device_now(device_id: int):
             "SELECT id, ip_address, monitor_type, url FROM devices WHERE id = $1", device_id
         )
     if not device:
-        raise HTTPException(status_code=404, detail="Naprava ne obstaja")
+        raise HTTPException(status_code=404, detail="Device not found")
 
     monitor_type = device['monitor_type']
     result = {}
@@ -2108,7 +2105,7 @@ async def test_device_now(device_id: int):
             )
             stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
             output = stdout.decode()
-            # Parsiraj RTT
+            # Parse RTT
             import re
             rtt_match = re.search(r'rtt min/avg/max/mdev = ([\d.]+)/([\d.]+)/([\d.]+)', output)
             loss_match = re.search(r'(\d+)% packet loss', output)
@@ -2138,7 +2135,7 @@ async def test_device_now(device_id: int):
         except Exception as e:
             result = {'reachable': False, 'error': str(e)}
     else:
-        raise HTTPException(status_code=400, detail="test_now je samo za ping/http naprave")
+        raise HTTPException(status_code=400, detail="test_now is only for ping/http devices")
 
     return {'device_id': device_id, 'monitor_type': monitor_type, 'result': result, 'timestamp': time.time()}
 
@@ -2207,7 +2204,7 @@ async def save_home_dashboard(body: dict):
 # ── OID LOOKUP / TRANSLATE ──────────────────────────────────────
 @app.get("/api/oid/translate")
 async def oid_translate(oid: str):
-    """Prevedi numerični OID v ime iz MIB baze."""
+    """Translate numeric OID to name from MIB database."""
     import subprocess, re
     oid_clean = oid.strip().lstrip('.')
     try:
@@ -2218,7 +2215,7 @@ async def oid_translate(oid: str):
         result = r.stdout.strip()
         if result and r.returncode == 0:
             return {"oid": oid_clean, "name": result, "found": True}
-        # Poskusi brez vodilne pike
+        # Try without leading dot
         r2 = subprocess.run(
             ["snmptranslate", "-m", "ALL", oid_clean],
             capture_output=True, text=True, timeout=5
@@ -2232,7 +2229,7 @@ async def oid_translate(oid: str):
 
 @app.post("/api/oid/translate-bulk")
 async def oid_translate_bulk(body: dict):
-    """Prevedi seznam OID-ov naenkrat."""
+    """Translate a list of OIDs at once."""
     import subprocess
     oids = body.get("oids", [])
     results = {}
@@ -2251,13 +2248,13 @@ async def oid_translate_bulk(body: dict):
 
 @app.post("/api/devices/{device_id}/snmpwalk")
 async def snmp_walk_device(device_id: int, body: dict):
-    """Izvedi SNMP Walk na napravi in vrni rezultate z MIB imeni."""
+    """Execute SNMP walk on device and return results with MIB names."""
     import subprocess, re
     base_oid = body.get("oid", "1.3.6.1.2.1")
     async with pool.acquire() as conn:
         device = await conn.fetchrow("SELECT * FROM devices WHERE id=$1", device_id)
         if not device:
-            return {"error": "Naprava ne obstaja"}
+            return {"error": "Device not found"}
     ip = str(device["ip_address"]).replace("/32", "")
     version = device["snmp_version"] or "2c"
     community = device["snmp_community"] or "public"
@@ -2280,7 +2277,7 @@ async def snmp_walk_device(device_id: int, body: dict):
                 lines.append({"oid": oid_part.lstrip("."), "value": val.strip()})
         return {"results": lines, "count": len(lines), "base_oid": base_oid}
     except subprocess.TimeoutExpired:
-        return {"error": "Timeout — naprava ne odgovarja", "results": []}
+        return {"error": "Timeout — device not responding", "results": []}
     except Exception as e:
         return {"error": str(e), "results": []}
 
@@ -2293,7 +2290,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 
 SECRET_KEY = "net-snmpmon-secret-key-2024-change-in-production"
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 480  # 8 ur
+ACCESS_TOKEN_EXPIRE_MINUTES = 480  # 8 hours
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -2315,9 +2312,9 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
 
 @app.post("/api/devices/{device_id}/generate-vendor-profile")
 async def generate_vendor_profile(device_id: int, current_user: dict = Depends(get_current_user)):
-    """Generiraj vendor profile JSON iz aktivnih OID-ev naprave in shrani v custom/"""
+    """Generate vendor profile JSON from active device OIDs and save to custom/."""
     if current_user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin")
+        raise HTTPException(403, "Admin only")
 
     async with pool.acquire() as conn:
         device = await conn.fetchrow("""
@@ -2326,7 +2323,7 @@ async def generate_vendor_profile(device_id: int, current_user: dict = Depends(g
             FROM devices WHERE id=$1
         """, device_id)
         if not device:
-            raise HTTPException(404, "Naprava ne obstaja")
+            raise HTTPException(404, "Device not found")
 
         oids = await conn.fetch("""
             SELECT
@@ -2342,7 +2339,7 @@ async def generate_vendor_profile(device_id: int, current_user: dict = Depends(g
         """, device_id)
 
     if not oids:
-        raise HTTPException(400, "Naprava nima aktivnih OID-ev. Najprej pozeni Discovery.")
+        raise HTTPException(400, "Device has no active OIDs. Run Discovery first.")
 
     d = dict(device)
     vendor      = (d.get("vendor") or "unknown").lower().replace(" ", "_")
@@ -2393,9 +2390,9 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
         user = await conn.fetchrow(
             "SELECT * FROM users WHERE username=$1 AND active=TRUE", form_data.username)
         if not user:
-            raise HTTPException(status_code=401, detail="Napačno uporabniško ime ali geslo")
+            raise HTTPException(status_code=401, detail="Incorrect username or password")
         if not bcrypt.checkpw(form_data.password.encode(), user['password_hash'].encode()):
-            raise HTTPException(status_code=401, detail="Napačno uporabniško ime ali geslo")
+            raise HTTPException(status_code=401, detail="Incorrect username or password")
         await conn.execute("UPDATE users SET last_login=NOW() WHERE id=$1", user['id'])
         token = create_access_token({"sub": user['username'], "role": user['role'], "full_name": user['full_name']})
         return {"access_token": token, "token_type": "bearer", "role": user['role'], "username": user['username'], "full_name": user['full_name']}
@@ -2419,7 +2416,7 @@ async def get_syslog_rules():
 @app.post("/api/syslog/rules")
 async def create_syslog_rule(data: dict, user=Depends(get_current_user)):
     if user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin")
+        raise HTTPException(403, "Admin only")
     async with pool.acquire() as conn:
         row = await conn.fetchrow("""
             INSERT INTO syslog_rules
@@ -2451,7 +2448,7 @@ async def create_syslog_rule(data: dict, user=Depends(get_current_user)):
 @app.put("/api/syslog/rules/{rule_id}")
 async def update_syslog_rule(rule_id: int, data: dict, user=Depends(get_current_user)):
     if user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin")
+        raise HTTPException(403, "Admin only")
     async with pool.acquire() as conn:
         row = await conn.fetchrow("""
             UPDATE syslog_rules SET
@@ -2481,13 +2478,13 @@ async def update_syslog_rule(rule_id: int, data: dict, user=Depends(get_current_
             rule_id,
         )
     if not row:
-        raise HTTPException(404, "Pravilo ne obstaja")
+        raise HTTPException(404, "Rule not found")
     return dict(row)
 
 @app.delete("/api/syslog/rules/{rule_id}")
 async def delete_syslog_rule(rule_id: int, user=Depends(get_current_user)):
     if user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin")
+        raise HTTPException(403, "Admin only")
     async with pool.acquire() as conn:
         await conn.execute("DELETE FROM syslog_rules WHERE id=$1", rule_id)
     return {"status": "deleted"}
@@ -2495,23 +2492,23 @@ async def delete_syslog_rule(rule_id: int, user=Depends(get_current_user)):
 @app.patch("/api/syslog/rules/{rule_id}/toggle")
 async def toggle_syslog_rule(rule_id: int, user=Depends(get_current_user)):
     if user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin")
+        raise HTTPException(403, "Admin only")
     async with pool.acquire() as conn:
         row = await conn.fetchrow("""
             UPDATE syslog_rules SET enabled = NOT enabled, updated_at=NOW()
             WHERE id=$1 RETURNING id, enabled
         """, rule_id)
     if not row:
-        raise HTTPException(404, "Pravilo ne obstaja")
+        raise HTTPException(404, "Rule not found")
     return {"id": row["id"], "enabled": row["enabled"]}
 
 @app.post("/api/syslog/rules/{rule_id}/test")
 async def test_syslog_rule(rule_id: int, data: dict, user=Depends(get_current_user)):
-    """Testiraj pravilo na vzorčnem sporočilu."""
+    """Test rule against a sample message."""
     async with pool.acquire() as conn:
         rule = await conn.fetchrow("SELECT * FROM syslog_rules WHERE id=$1", rule_id)
     if not rule:
-        raise HTTPException(404, "Pravilo ne obstaja")
+        raise HTTPException(404, "Rule not found")
     rule = dict(rule)
     import re
     test_msg = data.get('message','')
@@ -2529,29 +2526,29 @@ async def test_syslog_rule(rule_id: int, data: dict, user=Depends(get_current_us
     if rule['app_name']:
         if rule['app_name'].lower() not in test_app.lower():
             match = False
-            reasons.append(f"app_name '{test_app}' ne vsebuje '{rule['app_name']}'")
+            reasons.append(f"app_name '{test_app}' does not contain '{rule['app_name']}'")
     if rule['match_pattern']:
         mt = rule['match_type'] or 'contains'
         if mt == 'contains':
             if rule['match_pattern'].lower() not in test_msg.lower():
                 match = False
-                reasons.append(f"sporočilo ne vsebuje '{rule['match_pattern']}'")
+                reasons.append(f"message does not contain '{rule['match_pattern']}'")
         elif mt == 'regex':
             try:
                 if not re.search(rule['match_pattern'], test_msg, re.IGNORECASE):
                     match = False
-                    reasons.append(f"regex '{rule['match_pattern']}' ne ujema")
+                    reasons.append(f"regex '{rule['match_pattern']}' does not match")
             except re.error as e:
                 match = False
-                reasons.append(f"neveljaven regex: {e}")
+                reasons.append(f"invalid regex: {e}")
         elif mt == 'exact':
             if rule['match_pattern'].lower() != test_msg.lower():
                 match = False
-                reasons.append(f"sporočilo ni točno '{rule['match_pattern']}'")
+                reasons.append(f"message is not exactly '{rule['match_pattern']}'")
     return {
         "match": match,
         "rule_name": rule['name'],
-        "reasons": reasons if not match else ["✅ Vse pogoje izpolnjeno"],
+        "reasons": reasons if not match else ["✅ All conditions satisfied"],
         "would_alert": match and rule['create_alert'],
         "would_notify": match and rule['notify'],
     }
@@ -2564,7 +2561,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 @app.get("/api/users")
 async def get_users(current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
         rows = await conn.fetch("SELECT id, username, role, full_name, created_at, last_login, active FROM users ORDER BY id")
         return [dict(r) for r in rows]
@@ -2572,18 +2569,18 @@ async def get_users(current_user: dict = Depends(get_current_user)):
 @app.post("/api/users")
 async def create_user(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     hashed = bcrypt.hashpw(data['password'].encode(), bcrypt.gensalt(12)).decode()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             "INSERT INTO users (username, password_hash, role, full_name) VALUES ($1,$2,$3,$4) RETURNING id",
             data['username'], hashed, data.get('role','viewer'), data.get('full_name',''))
-        return {"id": row['id'], "message": "Uporabnik ustvarjen"}
+        return {"id": row['id'], "message": "User created"}
 
 @app.put("/api/users/{user_id}")
 async def update_user(user_id: int, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
         if 'password' in data and data['password']:
             hashed = bcrypt.hashpw(data['password'].encode(), bcrypt.gensalt(12)).decode()
@@ -2591,15 +2588,15 @@ async def update_user(user_id: int, data: dict, current_user: dict = Depends(get
         await conn.execute(
             "UPDATE users SET role=$1, full_name=$2, active=$3 WHERE id=$4",
             data.get('role','viewer'), data.get('full_name',''), data.get('active', True), user_id)
-        return {"message": "Posodobljeno"}
+        return {"message": "Updated"}
 
 @app.delete("/api/users/{user_id}")
 async def delete_user(user_id: int, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
         await conn.execute("DELETE FROM users WHERE id=$1 AND username != 'admin'", user_id)
-        return {"message": "Izbrisano"}
+        return {"message": "Deleted"}
 
 # ── SYSTEM SETTINGS ───────────────────────────────────────────────────────────
 
@@ -2612,9 +2609,9 @@ import bcrypt
 @app.get("/api/system/info")
 async def system_info(current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
-        # DB velikosti po tabelah
+        # DB sizes by table
         tables = await conn.fetch("""
             SELECT tablename,
                    pg_size_pretty(pg_total_relation_size('public.'||tablename)) as size,
@@ -2623,12 +2620,12 @@ async def system_info(current_user: dict = Depends(get_current_user)):
             WHERE schemaname='public'
             ORDER BY pg_total_relation_size('public.'||tablename) DESC
         """)
-        # Skupna velikost DB
+        # Total DB size
         db_size = await conn.fetchrow("""
             SELECT pg_size_pretty(pg_database_size(current_database())) as total,
                    pg_database_size(current_database()) as total_bytes
         """)
-        # Število zapisov v ključnih tabelah
+        # Row counts in key tables
         counts = {}
         for tbl in ['syslog_events','snmp_metrics','alerts','notification_log']:
             try:
@@ -2637,7 +2634,7 @@ async def system_info(current_user: dict = Depends(get_current_user)):
             except:
                 counts[tbl] = 0
 
-    # Docker container statusi
+    # Docker container status
     containers = []
     try:
         result = subprocess.run(
@@ -2666,7 +2663,7 @@ async def system_info(current_user: dict = Depends(get_current_user)):
 @app.get("/api/system/settings")
 async def get_system_settings(current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
         rows = await conn.fetch("SELECT key, value FROM system_settings ORDER BY key")
         return {r['key']: r['value'] for r in rows}
@@ -2674,7 +2671,7 @@ async def get_system_settings(current_user: dict = Depends(get_current_user)):
 @app.put("/api/system/settings")
 async def update_system_settings(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
         for key, value in data.items():
             await conn.execute("""
@@ -2682,12 +2679,12 @@ async def update_system_settings(data: dict, current_user: dict = Depends(get_cu
                 VALUES ($1, $2, NOW())
                 ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()
             """, key, str(value))
-    return {"message": "Nastavitve shranjene"}
+    return {"message": "Settings saved"}
 
 @app.post("/api/system/cleanup")
 async def run_cleanup(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
 
     results = {}
     print(f"CLEANUP REQUEST DATA: {data}")
@@ -2741,20 +2738,20 @@ async def run_cleanup(data: dict, current_user: dict = Depends(get_current_user)
 @app.post("/api/system/vacuum")
 async def run_vacuum(current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
-        # VACUUM ANALYZE na ključnih tabelah
+        # VACUUM ANALYZE on key tables
         for tbl in ['syslog_events', 'snmp_metrics', 'alerts', 'notification_log', 'devices']:
             try:
                 await conn.execute(f"VACUUM ANALYZE {tbl}")
             except:
                 pass
-    return {"message": "VACUUM ANALYZE končan"}
+    return {"message": "VACUUM ANALYZE complete"}
 
 # Tabele za selective backup
 BACKUP_GROUPS = {
     "config": {
-        "label": "SNMP konfiguracija",
+        "label": "SNMP configuration",
         "tables": ["devices", "credentials", "device_oids", "device_thresholds",
                    "device_widgets", "device_dashboard", "home_dashboard",
                    "oid_templates", "oid_categories", "oid_value_maps",
@@ -2762,15 +2759,15 @@ BACKUP_GROUPS = {
                    "notification_config"]
     },
     "users": {
-        "label": "Uporabniki",
+        "label": "Users",
         "tables": ["users"]
     },
     "topology": {
-        "label": "Topologija",
+        "label": "Topology",
         "tables": ["topology_nodes", "topology_edges", "lldp_neighbors"]
     },
     "alerts": {
-        "label": "Alarmi & notifikacije",
+        "label": "Alarms & notifications",
         "tables": ["alerts", "notification_log"]
     },
     "syslog": {
@@ -2778,7 +2775,7 @@ BACKUP_GROUPS = {
         "tables": ["syslog_events"]
     },
     "metrics": {
-        "label": "SNMP Metriki",
+        "label": "SNMP Metrics",
         "tables": ["snmp_metrics"]
     },
 }
@@ -2786,14 +2783,14 @@ BACKUP_GROUPS = {
 @app.get("/api/system/backup/sizes")
 async def backup_sizes(current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     async with pool.acquire() as conn:
         sizes = {}
         for group, info in BACKUP_GROUPS.items():
             total = 0
             for tbl in info["tables"]:
                 try:
-                    # Najprej preveri ali je hypertable (TimescaleDB)
+                    # Check if it's a hypertable (TimescaleDB)
                     is_hyper = await conn.fetchval(
                         "SELECT count(*) FROM timescaledb_information.hypertables WHERE hypertable_name=$1",
                         tbl
@@ -2818,7 +2815,7 @@ async def backup_sizes(current_user: dict = Depends(get_current_user)):
                 "size_bytes": total,
                 "size_pretty": ""
             }
-        # Pretvori v human readable
+        # Convert to human-readable
         for g in sizes:
             b = sizes[g]["size_bytes"]
             if b > 1e9:   sizes[g]["size_pretty"] = f"{b/1e9:.1f} GB"
@@ -2833,14 +2830,14 @@ async def download_backup(
     current_user: dict = Depends(get_current_user)
 ):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
 
     db_host = os.getenv("DB_HOST", "172.20.0.2")
     db_user = os.getenv("DB_USER", "netadmin")
     db_pass = os.getenv("DB_PASSWORD", "changeme123")
     db_name = os.getenv("DB_NAME", "netsnmpmon")
 
-    # Določi tabele
+    # Determine tables
     selected_groups = groups.split(",")
     tables = []
     labels = []
@@ -2850,7 +2847,7 @@ async def download_backup(
             labels.append(BACKUP_GROUPS[g]["label"])
 
     if not tables:
-        raise HTTPException(status_code=400, detail="Nobena skupina ni izbrana")
+        raise HTTPException(status_code=400, detail="No group selected")
 
     timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
     filename  = f"netsnmpmon_backup_{'_'.join(selected_groups)}_{timestamp}.sql"
@@ -2858,8 +2855,8 @@ async def download_backup(
     env = os.environ.copy()
     env["PGPASSWORD"] = db_pass
 
-    # Sestavi pg_dump ukaz s -t za vsako tabelo
-    # Za TimescaleDB hypertables dodaj tudi chunk tabele
+    # Build pg_dump command with -t for each table
+    # For TimescaleDB hypertables also add chunk tables
     cmd = ["pg_dump", "-h", db_host, "-U", db_user, "-d", db_name, "--no-password", "-F", "p"]
     
     async with pool.acquire() as conn:
@@ -2881,7 +2878,7 @@ async def download_backup(
     try:
         result = subprocess.run(cmd, capture_output=True, env=env, timeout=600)
         if result.returncode != 0:
-            raise HTTPException(status_code=500, detail=f"pg_dump napaka: {result.stderr.decode()}")
+            raise HTTPException(status_code=500, detail=f"pg_dump error: {result.stderr.decode()}")
 
         return StreamingResponse(
             io.BytesIO(result.stdout),
@@ -2891,7 +2888,7 @@ async def download_backup(
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=500, detail="pg_dump timeout (>600s)")
     except FileNotFoundError:
-        raise HTTPException(status_code=500, detail="pg_dump ni nameščen")
+        raise HTTPException(status_code=500, detail="pg_dump not installed")
 
 # ── BACKGROUND BACKUP SISTEM ──────────────────────────────────────────────────
 
@@ -2906,7 +2903,7 @@ BACKUP_RETENTION_MINUTES = 30
 backup_jobs = {}  # job_id -> { status, progress, filename, created_at, size, error }
 
 def _run_backup_job(job_id, db_host, db_user, db_pass, db_name, tables, filename):
-    """Zažene pg_dump v ozadju threadu."""
+    """Runs pg_dump in a background thread."""
     import subprocess, os
     from pathlib import Path
     from datetime import datetime
@@ -2960,11 +2957,11 @@ def _run_backup_job(job_id, db_host, db_user, db_pass, db_name, tables, filename
                 elif s > 1e3: sp = f"{s/1e3:.1f} KB"
                 else:         sp = f"{s} B"
                 label_str = ", ".join(labels) if labels else "—"
-                msg = (f"Backup je pripravljen! "
-                       f"Vsebina: {label_str}. "
-                       f"Velikost: {sp}. "
-                       f"Na voljo za prenos se {retain_min} minut. "
-                       f"Net-SNMPMon - Sistem - Backup")
+                msg = (f"Backup is ready! "
+                       f"Content: {label_str}. "
+                       f"Size: {sp}. "
+                       f"Available for {retain_min} minutes. "
+                       f"Net-SNMPMon - System - Backup")
                 unique_type = f"backup_{_dt.utcnow().strftime('%Y%m%d%H%M%S')}"
                 try:
                     resp = httpx.post(f"{notify_url}/notify", json={
@@ -2993,7 +2990,7 @@ def _run_backup_job(job_id, db_host, db_user, db_pass, db_name, tables, filename
 @app.post("/api/system/backup/start")
 async def start_backup(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
 
     db_host = os.getenv("DB_HOST", "172.20.0.2")
     db_user = os.getenv("DB_USER", "netadmin")
@@ -3008,7 +3005,7 @@ async def start_backup(data: dict, current_user: dict = Depends(get_current_user
             tables.extend(BACKUP_GROUPS[g]["tables"])
             labels.append(BACKUP_GROUPS[g]["label"])
 
-    # Dodaj TimescaleDB chunke za hypertables
+    # Add TimescaleDB chunks for hypertables
     async with pool.acquire() as conn:
         extra_tables = []
         for tbl in tables:
@@ -3041,7 +3038,7 @@ async def start_backup(data: dict, current_user: dict = Depends(get_current_user
         "expires_in_minutes": BACKUP_RETENTION_MINUTES,
     }
 
-    # Zaženi v ozadju threadu
+    # Start in background thread
     t = threading.Thread(
         target=_run_backup_job,
         args=(job_id, db_host, db_user, db_pass, db_name, all_tables, filename),
@@ -3054,11 +3051,11 @@ async def start_backup(data: dict, current_user: dict = Depends(get_current_user
 @app.get("/api/system/backup/status/{job_id}")
 async def backup_status(job_id: str, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     if job_id not in backup_jobs:
-        raise HTTPException(status_code=404, detail="Job ni najden")
+        raise HTTPException(status_code=404, detail="Job not found")
     job = backup_jobs[job_id]
-    # Oceni napredek glede na pričakovano velikost
+    # Estimate progress based on expected size
     expected = 0
     async with pool.acquire() as conn:
         for g in job.get("groups", []):
@@ -3087,25 +3084,25 @@ async def backup_status(job_id: str, current_user: dict = Depends(get_current_us
 
 @app.get("/api/system/backup/download/{job_id}")
 async def download_backup_job(job_id: str, token: str = None):
-    # Preveri token iz query parametra ali Authorization headerja
+    # Verify token from query parameter or Authorization header
     if not token:
-        raise HTTPException(status_code=401, detail="Token manjka")
+        raise HTTPException(status_code=401, detail="Token missing")
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         role = payload.get("role")
         if role != "admin":
-            raise HTTPException(status_code=403, detail="Samo admin dostop")
+            raise HTTPException(status_code=403, detail="Admin access only")
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
     if job_id not in backup_jobs:
-        raise HTTPException(status_code=404, detail="Job ni najden")
+        raise HTTPException(status_code=404, detail="Job not found")
     job = backup_jobs[job_id]
     if job["status"] != "done":
-        raise HTTPException(status_code=400, detail=f"Backup ni končan: {job['status']}")
+        raise HTTPException(status_code=400, detail=f"Backup not complete: {job['status']}")
     filepath = Path(job["filepath"])
     if not filepath.exists():
-        raise HTTPException(status_code=404, detail="Fajl ni več na voljo (potekel)")
-    def iter_file(path, chunk=4*1024*1024):  # 4MB chunki
+        raise HTTPException(status_code=404, detail="File no longer available (expired)")
+    def iter_file(path, chunk=4*1024*1024):  # 4MB chunks
         with open(path, "rb") as f:
             while True:
                 data = f.read(chunk)
@@ -3126,9 +3123,9 @@ async def download_backup_job(job_id: str, token: str = None):
 @app.post("/api/system/backup/notify/{job_id}")
 async def notify_backup_ready(job_id: str, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
-        raise HTTPException(status_code=403, detail="Samo admin dostop")
+        raise HTTPException(status_code=403, detail="Admin access only")
     if job_id not in backup_jobs:
-        raise HTTPException(status_code=404, detail="Job ni najden")
+        raise HTTPException(status_code=404, detail="Job not found")
     job = backup_jobs[job_id]
     size_pretty = ""
     s = job.get("size", 0)
@@ -3138,16 +3135,16 @@ async def notify_backup_ready(job_id: str, current_user: dict = Depends(get_curr
     else:         size_pretty = f"{s} B"
 
     notify_url = os.getenv("NOTIFY_URL", "http://172.20.0.8:8200")
-    msg = (f"💾 <b>Backup je pripravljen!</b>\n"
-           f"Skupini: {', '.join(job.get('labels', []))}\n"
-           f"Velikost: {size_pretty}\n"
-           f"⏰ Na voljo še {BACKUP_RETENTION_MINUTES} minut\n"
-           f"🔗 Prenesite ga v Net-SNMPMon → Sistem → Backup")
+    msg = (f"💾 <b>Backup is ready!</b>\n"
+           f"Groups: {', '.join(job.get('labels', []))}\n"
+           f"Size: {size_pretty}\n"
+           f"⏰ Available for {BACKUP_RETENTION_MINUTES} minutes\n"
+           f"🔗 Download in Net-SNMPMon → System → Backup")
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             await client.post(f"{notify_url}/notify", json={
                 "device_id": 0,
-                "device_name": "Net-SNMPMon sistem",
+                "device_name": "Net-SNMPMon system",
                 "alert_type": "backup_ready",
                 "severity": "info",
                 "message": msg,
@@ -3168,7 +3165,7 @@ async def get_wizard_data(device_id: int, current_user: dict = Depends(get_curre
             FROM devices WHERE id=$1
         """, device_id)
         if not device:
-            raise HTTPException(404, "Naprava ne obstaja")
+            raise HTTPException(404, "Device not found")
 
         # Vendor profili za dropdown
         profiles = await conn.fetch("""
@@ -3185,7 +3182,7 @@ async def get_wizard_data(device_id: int, current_user: dict = Depends(get_curre
             LIMIT 200
         """, device_id)
 
-        # Obstoječi aktivni OID-i
+        # Existing active OIDs
         active_oids = await conn.fetch("""
             SELECT COALESCE(t.name, d.custom_name) as name,
                    COALESCE(t.oid, d.custom_oid) as oid,
@@ -3210,10 +3207,10 @@ async def get_wizard_data(device_id: int, current_user: dict = Depends(get_curre
 async def apply_wizard(device_id: int, data: dict, current_user: dict = Depends(get_current_user)):
     """Shrani wizard rezultat — vendor info, device type, aktiviraj OID-e."""
     if current_user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin dostop")
+        raise HTTPException(403, "Admin access only")
 
     async with pool.acquire() as conn:
-        # Posodobi napravo
+        # Update device
         await conn.execute("""
             UPDATE devices SET
                 vendor=$1, device_type=$2,
@@ -3221,7 +3218,7 @@ async def apply_wizard(device_id: int, data: dict, current_user: dict = Depends(
             WHERE id=$3
         """, data.get('vendor'), data.get('device_type'), device_id)
 
-        # Shrani kot vendor profil če je označeno
+        # Save as vendor profile if flagged
         if data.get('save_as_profile') and data.get('sys_object_id'):
             await conn.execute("""
                 INSERT INTO vendor_profiles (oid_prefix, vendor, device_type, description)
@@ -3234,7 +3231,7 @@ async def apply_wizard(device_id: int, data: dict, current_user: dict = Depends(
         # Aktiviraj izbrane OID-e (tier 1)
         if data.get('activate_oids'):
             for oid in data['activate_oids']:
-                # Poišči template
+                # Find template
                 tmpl = await conn.fetchrow(
                     "SELECT id FROM oid_templates WHERE oid=$1 LIMIT 1", oid)
                 if tmpl:
@@ -3252,20 +3249,20 @@ async def apply_wizard(device_id: int, data: dict, current_user: dict = Depends(
                         ON CONFLICT DO NOTHING
                     """, device_id, oid, oid.split('.')[-1])
 
-        # Deaktiviraj tier2 za to napravo če je označeno
+        # Deactivate tier2 for this device if flagged
         if data.get('deactivate_tier2'):
             await conn.execute("""
                 UPDATE device_oids SET enabled=FALSE
                 WHERE device_id=$1 AND tier=2
             """, device_id)
 
-    return {"message": "Wizard uspešno zaključen", "device_id": device_id}
+    return {"message": "Wizard completed successfully", "device_id": device_id}
 
 @app.get("/api/system/ai-token")
 async def get_ai_token(current_user: dict = Depends(get_current_user)):
     """Vrni status AI tokena (brez vrednosti)."""
     if current_user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin dostop")
+        raise HTTPException(403, "Admin access only")
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             "SELECT value FROM system_settings WHERE key='anthropic_api_key'")
@@ -3275,7 +3272,7 @@ async def get_ai_token(current_user: dict = Depends(get_current_user)):
 async def set_ai_token(data: dict, current_user: dict = Depends(get_current_user)):
     """Nastavi Anthropic API token."""
     if current_user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin dostop")
+        raise HTTPException(403, "Admin access only")
     token = data.get('token', '').strip()
     async with pool.acquire() as conn:
         await conn.execute("""
@@ -3482,7 +3479,7 @@ async def get_template(template_id: int):
 @app.post("/api/templates")
 async def create_template(data: dict, user=Depends(get_current_user)):
     async with pool.acquire() as conn:
-        # Poišči user id po username
+        # Find user id by username
         user_id = None
         row = await conn.fetchrow("""
             INSERT INTO monitoring_templates 
@@ -3521,10 +3518,10 @@ async def apply_template(template_id: int, device_id: int,
                          user=Depends(get_current_user)):
     """Apliciraj template na napravo — prenesi OID-e in/ali dashboard layout."""
     if user['role'] != 'admin':
-        raise HTTPException(403, "Samo admin")
+        raise HTTPException(403, "Admin only")
 
     async with pool.acquire() as conn:
-        # Preveri da template in naprava obstajata
+        # Verify that template and device exist
         tpl = await conn.fetchrow(
             "SELECT id, name FROM monitoring_templates WHERE id=$1", template_id)
         if not tpl:
@@ -3532,9 +3529,9 @@ async def apply_template(template_id: int, device_id: int,
         dev = await conn.fetchrow(
             "SELECT id, name FROM devices WHERE id=$1", device_id)
         if not dev:
-            raise HTTPException(404, "Naprava ne obstaja")
+            raise HTTPException(404, "Device not found")
 
-        # Zabeleži relacijo
+        # Record relation
         await conn.execute("""
             INSERT INTO device_templates (device_id, template_id)
             VALUES ($1,$2) ON CONFLICT DO NOTHING
@@ -3570,7 +3567,7 @@ async def apply_template(template_id: int, device_id: int,
                 layout_applied = True
                 layout_source  = "template"
 
-        # Če ni layouta v templateu → AI generira dashboard
+        # No layout in template → AI generates dashboard
         if apply_dashboard and not layout_applied:
             try:
                 import httpx
@@ -3654,13 +3651,13 @@ async def wizard_scan(body: dict):
             if not m:
                 continue
             oid_name, oid_type, value = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
-            # Pridobi numerični OID
+            # Get numeric OID
             r2 = subprocess.run(
                 ["snmptranslate", "-On", oid_name],
                 capture_output=True, text=True, timeout=2
             )
             numeric = r2.stdout.strip() if r2.returncode == 0 else oid_name
-            # Preskoči hex/string table OID-e z dolgimi vrednostmi
+            # Skip hex/string table OIDs with long values
             if len(value) > 200:
                 continue
             oids.append({
@@ -3671,7 +3668,7 @@ async def wizard_scan(body: dict):
             })
         return {"oids": oids, "count": len(oids)}
     except subprocess.TimeoutExpired:
-        return {"error": "Timeout — naprava ne odgovarja", "oids": []}
+        return {"error": "Timeout — device not responding", "oids": []}
     except Exception as e:
         return {"error": str(e), "oids": []}
 
@@ -3680,7 +3677,7 @@ async def wizard_scan(body: dict):
 @app.post("/api/oid/template")
 async def create_oid_template(data: dict, user=Depends(get_current_user)):
     async with pool.acquire() as conn:
-        # Preveri ali OID že obstaja
+        # Check if OID already exists
         existing = await conn.fetchrow(
             "SELECT id FROM oid_templates WHERE oid=$1", data["oid"])
         if existing:
@@ -3707,7 +3704,7 @@ async def add_template_oid(template_id: int, data: dict, user=Depends(get_curren
 async def check_ai_ready(device_id: int):
     """Preveri ali ima naprava dovolj podatkov za AI dashboard."""
     async with pool.acquire() as conn:
-        # Štej tier=1 metrike brez pike (scalar metrike)
+        # Count tier=1 metrics without dot (scalar metrics)
         tier1_metrics = await conn.fetchval("""
             SELECT COUNT(DISTINCT metric_name)
             FROM snmp_metrics
@@ -3723,7 +3720,7 @@ async def check_ai_ready(device_id: int):
             )
         """, device_id)
 
-        # Zadnji polling čas
+        # Last poll time
         last_poll = await conn.fetchval("""
             SELECT MAX(time) FROM snmp_metrics
             WHERE device_id=$1 AND tier=1

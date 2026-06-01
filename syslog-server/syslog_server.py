@@ -16,8 +16,8 @@ import asyncpg
 # ── Rule Engine ──────────────────────────────────────────────────────────────
 RULE_CACHE = []
 RULE_CACHE_TIME = 0
-RULE_CACHE_TTL  = 60  # sekund
-_rule_cooldowns = {}  # rule_id -> monotonic timestamp
+RULE_CACHE_TTL  = 60  # seconds
+_rule_cooldowns = {}  # rule_id -> monotonic time
 
 async def load_rules(pool):
     global RULE_CACHE, RULE_CACHE_TIME
@@ -34,7 +34,7 @@ async def load_rules(pool):
         RULE_CACHE = [dict(r) for r in rows]
         RULE_CACHE_TIME = time.monotonic()
     except Exception as e:
-        log.error(f"load_rules napaka: {e}")
+        log.error(f"load_rules error: {e}")
     return RULE_CACHE
 
 def rule_matches(rule, parsed, device_id, source_ip=''):
@@ -49,9 +49,9 @@ def rule_matches(rule, parsed, device_id, source_ip=''):
         return False
     if rule['severity_max'] is not None:
         sev = parsed.get('severity')
-        # Če je severity NULL in je pattern nastavljen - ne blokiraj
+        # If severity is NULL and pattern is set — don't block
         if sev is None and rule.get('match_pattern'):
-            pass  # pattern bo odločil
+            pass  # pattern will decide
         elif sev is not None and sev > rule['severity_max']:
             return False
     if rule['facility'] is not None:
@@ -92,7 +92,7 @@ async def process_rules(pool, parsed, device_id, source_ip):
             continue
         if not cooldown_ok(rule['id'], rule['cooldown_sec']):
             continue
-        log.info(f"Pravilo '{rule['name']}' sproži alarm za {source_ip}")
+        log.info(f"Rule '{rule['name']}' triggers alert for {source_ip}")
         dev_name = rule.get('device_name') or source_ip
         msg_short = (parsed.get('message') or '')[:200]
         try:
@@ -112,7 +112,7 @@ async def process_rules(pool, parsed, device_id, source_ip):
                         rule['alert_severity'] or 'warning',
                         f"[{rule['name']}] {msg_short}")
         except Exception as e:
-            log.error(f"Rule DB napaka: {e}")
+            log.error(f"Rule DB error: {e}")
         if rule['notify']:
             try:
                 import httpx
@@ -126,7 +126,7 @@ async def process_rules(pool, parsed, device_id, source_ip):
                         "resolved":    False,
                     })
             except Exception as e:
-                log.error(f"Notify napaka: {e}")
+                log.error(f"Notify error: {e}")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -174,7 +174,7 @@ def parse_syslog(raw: str) -> dict:
     return parsed
 
 
-# Sporočila ki jih zavržemo (firewall spam)
+# Messages to discard (firewall spam)
 DISCARD_PATTERNS = [
     '[LAN_LOCAL-default',
     '[WAN_LOCAL-default',
@@ -190,7 +190,7 @@ async def store_event(pool, source_ip: str, raw: str, parsed: dict):
     msg = parsed.get('message') or ''
     for pattern in DISCARD_PATTERNS:
         if pattern in msg:
-            return  # Zavrzi zapis
+            return  # Discard record
     try:
         async with pool.acquire() as conn:
             device_row = await conn.fetchrow(
@@ -207,7 +207,7 @@ async def store_event(pool, source_ip: str, raw: str, parsed: dict):
                 parsed["app_name"], parsed["proc_id"], parsed["msg_id"],
                 parsed["message"], raw, json.dumps(parsed["structured_data"])
             )
-        # Preveri syslog pravila
+        # Check syslog rules
         await process_rules(pool, parsed, device_id, source_ip)
     except Exception as e:
         log.error(f"DB store error: {e}")
@@ -243,16 +243,16 @@ async def create_pool_with_retry():
     for attempt in range(10):
         try:
             p = await asyncpg.create_pool(**DB_CONFIG, min_size=2, max_size=20)
-            log.info("DB povezava uspesna!")
+            log.info("DB connection successful!")
             return p
         except Exception as e:
-            log.warning(f"DB povezava ({attempt+1}/10): {e}")
+            log.warning(f"DB connection attempt ({attempt+1}/10): {e}")
             await asyncio.sleep(3)
-    raise RuntimeError("Ne morem vzpostaviti DB povezave!")
+    raise RuntimeError("Cannot establish DB connection!")
 
 
 async def main():
-    log.info("Syslog Server zaganja...")
+    log.info("Syslog Server starting...")
     pool = await create_pool_with_retry()
 
     loop = asyncio.get_event_loop()

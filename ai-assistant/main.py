@@ -1,8 +1,8 @@
 """
 Net-SNMPMon — AI Assistant Container v3
-- Claude Haiku za analizo in interface poimenovanje
-- Claude Sonnet + web_search za SVG generiranje
-- Nikoli ne pošlje IP naslovov
+- Claude Haiku for analysis and interface naming
+- Claude Sonnet + web_search for SVG generation
+- Never sends IP addresses to the API
 """
 
 import os, re, json, asyncio, logging, subprocess
@@ -28,7 +28,7 @@ DB_CONFIG = {
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_URL     = "https://api.anthropic.com/v1/messages"
 HAIKU_MODEL       = "claude-haiku-4-5-20251001"
-SONNET_MODEL      = "claude-sonnet-4-5"
+SONNET_MODEL      = "claude-sonnet-4-6"
 
 pool = None
 
@@ -53,7 +53,7 @@ async def startup():
 
 def _snmp_walk(host: str, community: str, base_oid: str,
                version: str = "2c", max_oids: int = 100) -> list[dict]:
-    """SNMP walk — vrne seznam {oid, value} slovarjev."""
+    """SNMP walk — returns list of {oid, value} dicts."""
     results = []
     try:
         proc = subprocess.run(
@@ -74,15 +74,15 @@ def _snmp_walk(host: str, community: str, base_oid: str,
     return results
 
 def strip_ips(text: str) -> str:
-    # Zamenjaj samo prave IP naslove (ne OID sufiksov kot 1.20.10)
-    # Pravi IP: pred njim je presledek, vejica, newline ali začetek
+    # Replace only real IP addresses (not OID suffixes like 1.20.10)
+    # Real IP: preceded by space, comma, newline, or start of string
     return re.sub(r'(?<![\d.])(?<![a-zA-Z_])((25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)(?![\d.])(?![a-zA-Z_])', '[IP]', str(text or ''))
 
 
 async def claude_call(model: str, system: str, user: str,
                       max_tokens: int = 2000, tools: list = None) -> str:
     if not ANTHROPIC_API_KEY:
-        raise HTTPException(500, "ANTHROPIC_API_KEY ni nastavljen!")
+        raise HTTPException(500, "ANTHROPIC_API_KEY is not set!")
 
     payload = {
         "model":      model,
@@ -106,7 +106,7 @@ async def claude_call(model: str, system: str, user: str,
         resp.raise_for_status()
         data = resp.json()
 
-    # Združi vse text bloke
+    # Concatenate all text blocks
     text = ""
     for block in data.get("content", []):
         if block.get("type") == "text":
@@ -121,7 +121,7 @@ async def get_device_context(device_id: int) -> dict:
             device_id
         )
         if not device:
-            raise HTTPException(404, "Naprava ne obstaja")
+            raise HTTPException(404, "Device not found")
 
         sys_descr = await conn.fetchrow("""
             SELECT metric_value::text FROM snmp_metrics
@@ -177,9 +177,9 @@ async def analyze_device(device_id: int):
     ctx = await get_device_context(device_id)
     response = await claude_call(
         model=HAIKU_MODEL,
-        system="""Si strokovnjak za omrežno infrastrukturo.
-Analiziraš naprave na podlagi SNMP podatkov.
-Odgovarjaš v slovenščini. NIKOLI ne omenjaj IP naslovov.""",
+        system="""You are a network infrastructure expert.
+You analyze devices based on SNMP data.
+NEVER mention IP addresses.""",
         user=f"""Analiziraj:
 Ime: {ctx['name']}, Tip: {ctx['device_type']}
 Vendor: {ctx['vendor']}, Model: {ctx['model']}
@@ -211,44 +211,44 @@ SAMO JSON.""",
 # ── SVG z WEB SEARCH (Sonnet) ─────────────────────────────────────────────────
 @app.post("/api/ai/svg/{device_id}")
 async def generate_svg(device_id: int):
-    """Generiraj SVG — Claude Sonnet poišče slike naprave na spletu."""
+    """Generate SVG — Claude Sonnet searches for device images on the web."""
     ctx = await get_device_context(device_id)
     vendor = ctx['vendor']
     model  = ctx['model']
     ports  = ctx['phys_port_count']
 
-    log.info(f"SVG web search za {vendor} {model} ({ports} portov)")
+    log.info(f"SVG web search for {vendor} {model} ({ports} ports)")
 
-    system = """Si expert SVG ilustrator za omrežno opremo.
-Postopek:
-1. Poišči slike naprave z web search (front panel pogled)
-2. Analiziraj fizični izgled
-3. Nariši natančen realen SVG
+    system = """You are an expert SVG illustrator for network equipment.
+Process:
+1. Search for device images with web search (front panel view)
+2. Analyze the physical appearance
+3. Draw an accurate realistic SVG
 
-Na koncu vrni SAMO SVG kodo."""
+At the end return ONLY the SVG code."""
 
-    user = f"""Nariši SVG front panel za: {vendor} {model}
+    user = f"""Draw an SVG front panel for: {vendor} {model}
 
-KORAKI:
-1. Poišči z web search: "{vendor} {model} front panel"
-   Poišči tudi: "{vendor} {model} rack mount"
-2. Analiziraj najdene slike:
-   - Barva šasije, dimenzije
-   - Razporeditev portov (levo→desno)
-   - LED pozicije in barve
-   - Logo lokacija
-3. Nariši SVG:
+STEPS:
+1. Search with web search: "{vendor} {model} front panel"
+   Also search: "{vendor} {model} rack mount"
+2. Analyze found images:
+   - Chassis color, dimensions
+   - Port layout (left→right)
+   - LED positions and colors
+   - Logo location
+3. Draw SVG:
    - viewBox="0 0 800 100"
-   - Transparentno ozadje
-   - Rack ears levo/desno
-   - Točno {ports} fizičnih RJ45 portov
-   - SFP/uplink porti ločeno
-   - Vendor logo in model oznaka
-   - Status LED-i (PWR zelena, SYS vendor barva)
-   - Realistični port detajli (8 zlatih kontaktov, LED indikatorji)
-   - Gradient šasije za globino
+   - Transparent background
+   - Rack ears left/right
+   - Exactly {ports} physical RJ45 ports
+   - SFP/uplink ports separately
+   - Vendor logo and model label
+   - Status LEDs (PWR green, SYS vendor color)
+   - Realistic port details (8 gold contacts, LED indicators)
+   - Chassis gradient for depth
 
-Vrni SAMO <svg...></svg> kodo."""
+Return ONLY <svg...></svg> code."""
 
     svg_text = await claude_call(
         model=SONNET_MODEL,
@@ -332,7 +332,7 @@ async def name_interfaces(device_id: int):
 
     response = await claude_call(
         model=HAIKU_MODEL,
-        system="Si omrežni strokovnjak. Vrni SAMO JSON.",
+        system="You are a network expert. Return ONLY JSON.",
         user=f"""Naprava: {ctx['vendor']} {ctx['model']} ({ctx['device_type']})
 Vmesniki: {json.dumps([{"idx":i['if_index'],"descr":i['if_descr'],"name":i['if_name']} for i in ctx['interfaces']], ensure_ascii=False)}
 
@@ -361,7 +361,7 @@ async def translate_oids(body: dict):
     if not oids:
         return {"translations": {}}
     
-    # Zamenjamo pike z _DOT_ da API ne filtrira OID-ov
+    # Replace dots with _DOT_ so the API does not filter OIDs
     encoded = {o.replace(".", "_DOT_"): o for o in oids[:50]}
     oid_list = "\n".join([f"- {k}: prevedi OID {v}" for k, v in encoded.items()])
     
@@ -372,17 +372,17 @@ async def translate_oids(body: dict):
 Encoded OID-i (pike so zamenjane z _DOT_):
 {oid_list}
 
-Vrni JSON kjer je ključ encoded OID (z _DOT_), vrednost pa opis.
-Primer: {{"1_DOT_3_DOT_6_DOT_1_DOT_2_DOT_1_DOT_1_DOT_1_DOT_0": "Opis sistema"}}
+Return JSON where the key is the encoded OID (with _DOT_) and the value is the description.
+Example: {{"1_DOT_3_DOT_6_DOT_1_DOT_2_DOT_1_DOT_1_DOT_1_DOT_0": "System description"}}
 SAMO JSON.""",
         max_tokens=1000
     )
     try:
         clean = re.sub(r'```(?:json)?', '', response).strip().rstrip('`')
         raw = json.loads(clean)
-        # Dekodiramo nazaj _DOT_ → .
+        # Decode back _DOT_ → .
         translations = {k.replace("_DOT_", "."): v for k, v in raw.items()}
-        # Fallback: če ključi niso encoded, vrni kar je
+        # Fallback: if keys are not encoded, return as-is
         if not translations:
             translations = raw
     except Exception as e:
@@ -408,7 +408,7 @@ async def translate_oids_for_device(device_id: int):
     if not rows:
         return {"translated": 0}
 
-    # Prevedi OID-e ki nimajo custom_name (ime je še iz template-a - tehnično)
+    # Translate OIDs that have no custom_name (name still from template — technical)
     async with pool.acquire() as conn2:
         raw_rows = await conn2.fetch(
             "SELECT id, custom_name FROM device_oids doids WHERE doids.device_id=$1 AND doids.enabled=true",
@@ -420,7 +420,7 @@ async def translate_oids_for_device(device_id: int):
         return {"translated": 0}
 
     oids = [r["oid"] for r in to_translate]
-    encoded = {o.replace(".", "_DOT_"): o for o in oids[:50]}  # max 50 naenkrat
+    encoded = {o.replace(".", "_DOT_"): o for o in oids[:50]}  # max 50 at a time
     oid_list = "\n".join([f"- {k}" for k in encoded.keys()])
 
     response = await claude_call(
@@ -430,8 +430,8 @@ async def translate_oids_for_device(device_id: int):
 Encoded OID-i (pike so _DOT_):
 {oid_list}
 
-Vrni JSON kjer je ključ encoded OID, vrednost pa kratek opis.
-SAMO JSON, brez ```.""",
+Return JSON where the key is the encoded OID and the value is a short description.
+ONLY JSON, no ```.""",
         max_tokens=2000
     )
 
@@ -442,7 +442,7 @@ SAMO JSON, brez ```.""",
     except Exception as e:
         return {"translated": 0, "error": str(e), "raw": response[:200]}
 
-    # Shrani v custom_name (ne dotikamo se oid_templates)
+    # Save to custom_name (do not touch oid_templates)
     translated = 0
     async with pool.acquire() as conn:
         for row in to_translate:
@@ -474,8 +474,8 @@ async def wizard_analyze(body: dict):
 
     response = await claude_call(
         model=HAIKU_MODEL,
-        system="""Si SNMP/omrežni strokovnjak. Analiziraš SNMP Walk rezultate in izbereš najpomembnejše OID-e za monitoring.
-Vrni SAMO veljaven JSON objekt.""",
+        system="""You are an SNMP/network expert. You analyze SNMP Walk results and select the most important OIDs for monitoring.
+Return ONLY a valid JSON object.""",
         user=f"""Analiziraj te SNMP OID-e in vrni monitoring template.
 
 OID-i (format: oid | ime | tip | vrednost):
@@ -489,8 +489,8 @@ Vrni JSON:
   "description": "1-2 stavka opis",
   "recommended_oids": [
     {{
-      "oid": "numerični OID",
-      "name": "slovensko/angleško ime (max 40 znakov)",
+      "oid": "numeric OID",
+      "name": "short descriptive name (max 40 chars)",
       "unit": "enota ali prazno",
       "graph_type": "gauge ali line ali info",
       "reason": "zakaj monitorirati (max 60 znakov)"
@@ -518,8 +518,8 @@ async def build_dashboard(device_id: int):
         device = await conn.fetchrow(
             "SELECT name, vendor, device_type FROM devices WHERE id=$1", device_id)
         if not device:
-            return {"error": "Naprava ne obstaja"}
-        # Tier=1 + tier=2 metrike z lepimi imeni (ne raw OID-i)
+            return {"error": "Device not found"}
+        # Tier=1 + tier=2 metrics with friendly names (not raw OIDs)
         oids = await conn.fetch("""
             SELECT DISTINCT ON (sm.metric_name)
                 sm.metric_name AS name,
@@ -577,17 +577,17 @@ async def build_dashboard(device_id: int):
         """, device_id)
 
     if not oids:
-        return {"error": "Ni aktivnih OID-ov"}
+        return {"error": "No active OIDs"}
 
     active = [r for r in oids if r['metric_name']]
     if not active:
-        return {"error": "Ni metrik z vrednostmi — počakaj da poller zbere podatke"}
+        return {"error": "No metrics with values — wait for the poller to collect data"}
     oid_list = "\n".join([
         f'metric_name="{r["metric_name"]}" | opis="{r["name"]}" | enota="{r["unit"]}" | vrednost={r["metric_value"]}'
         for r in active
     ])
 
-    # Pametni gauge settings glede na metric_name in vrednost
+    # Smart gauge settings based on metric_name and value
     def gauge_hint(metric_name, value):
         n = str(metric_name).lower()
         if any(x in n for x in ['cpu', 'util', 'percent', 'load', 'idle']):
@@ -634,64 +634,64 @@ async def build_dashboard(device_id: int):
 
     response = await claude_call(
         model=SONNET_MODEL,
-        system="""Si expert za network monitoring dashboards in SNMP metrike.
-Tvoja naloga je zgraditi intuitiven, berljiv monitoring dashboard z DO 10 VRSTIC. Uporabi VSE razpoložljive metrike - več vrstic je bolje!
+        system="""You are an expert in network monitoring dashboards and SNMP metrics.
+Your task is to build an intuitive, readable monitoring dashboard with UP TO 10 ROWS. Use ALL available metrics — more rows is better!
 
-STRUKTURA (v tem vrstnem redu če metrike obstajajo):
-1. INFO: sys_uptime + CPU + RAM + temperatura
-2. VENTILATORJI: fan widget za fan* metrike (preskoči če ni)
-3. GLAVNI INTERFACE PROMET: WAN/uplink RX+TX line grafi
-4. VLAN/SUBINTERFACE: top 3-5 aktivnih interfacev
+STRUCTURE (in this order if metrics exist):
+1. INFO: sys_uptime + CPU + RAM + temperature
+2. FANS: fan widget for fan* metrics (skip if none)
+3. MAIN INTERFACE TRAFFIC: WAN/uplink RX+TX line graphs
+4. VLAN/SUBINTERFACE: top 3-5 active interfaces
 5. WiFi RADIO (AP): clients, channel, txpower
-6. WiFi PROMET (AP): radio_Xg_rx/tx_bytes_bps
-7. SISTEM STATUS: napajanje, šasija, optika
-8-10. AI PRESOJA: vse ostale vredne metrike
+6. WiFi TRAFFIC (AP): radio_Xg_rx/tx_bytes_bps
+7. SYSTEM STATUS: power, chassis, optics
+8-10. AI JUDGEMENT: all other worthwhile metrics
 
 
-Primer dobrega dashboarda za WiFi AP:
+Example of a good dashboard for a WiFi AP:
 [
   {"id": "row1", "height": 180, "cols": 4, "widths": [25,25,25,25], "cells": [
-    {"widget_type": "gauge", "title": "2.4GHz Klienti", "metric_name": "radio_2g_clients", "settings": {"min": 0, "max": 200, "warn": 150, "crit": 190}},
-    {"widget_type": "gauge", "title": "5GHz Klienti", "metric_name": "radio_5g_clients", "settings": {"min": 0, "max": 200, "warn": 150, "crit": 190}},
-    {"widget_type": "gauge", "title": "2.4GHz Kanal", "metric_name": "radio_2g_channel", "settings": {"min": 1, "max": 14, "warn": 12, "crit": 14}},
-    {"widget_type": "gauge", "title": "5GHz Kanal", "metric_name": "radio_5g_channel", "settings": {"min": 36, "max": 165, "warn": 140, "crit": 160}}
+    {"widget_type": "gauge", "title": "2.4GHz Clients", "metric_name": "radio_2g_clients", "settings": {"min": 0, "max": 200, "warn": 150, "crit": 190}},
+    {"widget_type": "gauge", "title": "5GHz Clients", "metric_name": "radio_5g_clients", "settings": {"min": 0, "max": 200, "warn": 150, "crit": 190}},
+    {"widget_type": "gauge", "title": "2.4GHz Channel", "metric_name": "radio_2g_channel", "settings": {"min": 1, "max": 14, "warn": 12, "crit": 14}},
+    {"widget_type": "gauge", "title": "5GHz Channel", "metric_name": "radio_5g_channel", "settings": {"min": 36, "max": 165, "warn": 140, "crit": 160}}
   ]},
   {"id": "row2", "height": 220, "cols": 2, "widths": [50,50], "cells": [
-    {"widget_type": "line", "title": "2.4GHz Promet", "metric_name": "radio_2g_rx_bytes_bps", "settings": {}},
-    {"widget_type": "line", "title": "5GHz Promet", "metric_name": "radio_5g_rx_bytes_bps", "settings": {}}
+    {"widget_type": "line", "title": "2.4GHz Traffic", "metric_name": "radio_2g_rx_bytes_bps", "settings": {}},
+    {"widget_type": "line", "title": "5GHz Traffic", "metric_name": "radio_5g_rx_bytes_bps", "settings": {}}
   ]},
   {"id": "row3", "height": 160, "cols": 3, "widths": [33,33,34], "cells": [
     {"widget_type": "value", "title": "Uptime", "metric_name": "sys_uptime", "settings": {}},
     {"widget_type": "gauge", "title": "2.4GHz TX Power", "metric_name": "radio_2g_txpower", "settings": {"min": 0, "max": 30, "warn": 25, "crit": 29}},
-    {"widget_type": "gauge", "title": "Signal Šum 2.4G", "metric_name": "radio_2g_noise", "settings": {"min": -100, "max": 0, "warn": -70, "crit": -60}}
+    {"widget_type": "gauge", "title": "Signal Noise 2.4G", "metric_name": "radio_2g_noise", "settings": {"min": -100, "max": 0, "warn": -70, "crit": -60}}
   ]}
 ]
 
-Primer dobrega dashboarda za router/switch:
+Example of a good dashboard for a router/switch:
 [
   {"id": "row1", "height": 180, "cols": 4, "widths": [25,25,25,25], "cells": [
     {"widget_type": "gauge", "title": "CPU", "metric_name": "cpu_load", "settings": {"min": 0, "max": 100, "warn": 70, "crit": 90}},
-    {"widget_type": "gauge", "title": "RAM Zasedenost", "metric_name": "ram_free", "settings": {"min": 0, "max": 100, "warn": 80, "crit": 95}},
-    {"widget_type": "gauge", "title": "Temperatura", "metric_name": "temperature", "settings": {"min": 0, "max": 100, "warn": 60, "crit": 80}},
+    {"widget_type": "gauge", "title": "RAM Usage", "metric_name": "ram_free", "settings": {"min": 0, "max": 100, "warn": 80, "crit": 95}},
+    {"widget_type": "gauge", "title": "Temperature", "metric_name": "temperature", "settings": {"min": 0, "max": 100, "warn": 60, "crit": 80}},
     {"widget_type": "value", "title": "Uptime", "metric_name": "sys_uptime", "settings": {}}
   ]},
   {"id": "row2", "height": 220, "cols": 2, "widths": [50,50], "cells": [
-    {"widget_type": "line", "title": "WAN Promet IN", "metric_name": "if_in_hc.1_bps", "settings": {}},
-    {"widget_type": "line", "title": "WAN Promet OUT", "metric_name": "if_out_hc.1_bps", "settings": {}}
+    {"widget_type": "line", "title": "WAN Traffic IN", "metric_name": "if_in_hc.1_bps", "settings": {}},
+    {"widget_type": "line", "title": "WAN Traffic OUT", "metric_name": "if_out_hc.1_bps", "settings": {}}
   ]}
 ]
 
-Vrni SAMO veljaven JSON array, brez razlage.""",
-        user=f"""Zgradi intuitivni monitoring dashboard za napravo.
-Naprava: {device['name']} ({device['vendor']} {device['device_type']})
+Return ONLY a valid JSON array, no explanation.""",
+        user=f"""Build an intuitive monitoring dashboard for the device.
+Device: {device['name']} ({device['vendor']} {device['device_type']})
 
-Razpoložljive metrike (metric_name | ime | enota | zadnja vrednost):
+Available metrics (metric_name | name | unit | last value):
 {oid_list}
 
-OBVEZNE gauge nastavitve - UPORABI TOČNO TE VREDNOSTI:
+REQUIRED gauge settings - USE EXACTLY THESE VALUES:
 {gauge_hint_str}
 
-Vrni JSON array vrstic dashboarda. Vsaka vrstica ima celice z widgeti.
+Return a JSON array of dashboard rows. Each row has cells with widgets.
 Format:
 [
   {{
@@ -710,59 +710,59 @@ Format:
   }}
 ]
 
-Primeri pravilnih gauge settings:
+Examples of correct gauge settings:
 - CPU %: {{"min": 0, "max": 100, "warn": 70, "crit": 90}}
 - Temp: {{"min": 0, "max": 100, "warn": 60, "crit": 80}}
-- RAM v bytes (npr 268302376): {{"min": 0, "max": 512, "warn": 410, "crit": 486, "unit": "MB", "divisor": 1000000}}
+- RAM in bytes (e.g. 268302376): {{"min": 0, "max": 512, "warn": 410, "crit": 486, "unit": "MB", "divisor": 1000000}}
 - Signal dBm: {{"min": -100, "max": 0, "warn": -70, "crit": -85}}
 
-Widget tipi:
-- "gauge": za CPU%, kliente, kanal, signal — VEDNO nastavi pravilne min/max iz zgornjega seznama
-- "line": za promet v bytes/bps, counters ki se spreminjajo
-- "value": SAMO za uptime, ime naprave
-- "status": za stanje vmesnika (up/down)
+Widget types:
+- "gauge": for CPU%, clients, channel, signal — ALWAYS set correct min/max from list above
+- "line": for traffic in bytes/bps, counters that change
+- "value": ONLY for uptime, device name
+- "status": for interface state (up/down)
 
-PRAVILA ZA BERLJIVE PODATKE:
-- radio_Xg_clients: gauge, max=200 (ne 100!)
+RULES FOR READABLE DATA:
+- radio_Xg_clients: gauge, max=200 (not 100!)
 - radio_Xg_channel: gauge, max=14
 - radio_Xg_txpower: gauge, max=30, unit=dBm
 - radio_Xg_noise: gauge, min=-100, max=0, unit=dBm
-- radio_Xg_rx_bytes_bps / tx_bytes_bps: line widget - PREFERIRAJ _bps verzije!
-- radio_Xg_rx_bytes / tx_bytes (brez _bps): line widget za trend
-- sys_uptime: value widget (ne gauge!)
-- ifInOctets / ifOutOctets: PRESKOČI - preveč vmesnikov
-- snmp_* metrike: PRESKOČI - niso pomembne za uporabnika
-- ip_forwarding, ipDefaultTTL, sysServices, ip_in_receives, ip_out_requests: PRESKOČI
-- Total RAM, ifOperStatus, interface_count (za AP!): PRESKOČI
-- radio_Xg_rx_bytes / radio_Xg_tx_bytes (brez _bps): PRESKOČI - uporabi SAMO _bps verzije!
-- udp_*, tcp_*: PRESKOČI
-- interface_count: gauge, max=50 (samo za router/switch, NE za AP!)
-- VSAKA celica MORA imeti "metric_name" polje
-- Vsaka vrstica mora imeti vsaj 2 celici
+- radio_Xg_rx_bytes_bps / tx_bytes_bps: line widget - PREFER _bps versions!
+- radio_Xg_rx_bytes / tx_bytes (without _bps): line widget for trend
+- sys_uptime: value widget (not gauge!)
+- ifInOctets / ifOutOctets: SKIP - too many interfaces
+- snmp_* metrics: SKIP - not relevant to user
+- ip_forwarding, ipDefaultTTL, sysServices, ip_in_receives, ip_out_requests: SKIP
+- Total RAM, ifOperStatus, interface_count (for AP!): SKIP
+- radio_Xg_rx_bytes / radio_Xg_tx_bytes (without _bps): SKIP - use ONLY _bps versions!
+- udp_*, tcp_*: SKIP
+- interface_count: gauge, max=50 (only for router/switch, NOT for AP!)
+- EVERY cell MUST have "metric_name" field
+- Every row must have at least 2 cells
 
-Pravila:
-- Naredi DO 10 VRSTIC - uporabi VSE razpoložljive metrike!
-- Min 5 vrstic, max 10 vrstic
-- Max 4 celice na vrstico
-- OBVEZNA STRUKTURA (če metrike obstajajo):
-  * Vrstica 1: sys_uptime + CPU + RAM + temperatura (info bar)
-  * Vrstica 2: ventilatorji (fan widget) - samo če fan* metrike obstajajo
-  * Vrstica 3-4: glavni interface promet RX/TX (if_in_hc / if_out_hc _bps)
-  * Vrstica 5-6: WiFi radio metrike (clients, channel, txpower) - samo za AP
-  * Vrstica 7-8: WiFi promet (radio_Xg_rx/tx_bytes_bps) - samo za AP
-  * Vrstica 9-10: ostale metrike po AI presoji (šasija, napajanje, BSS, itd.)
-- PRESKOČI vrstice za katere NI metrik v seznamu
-- Preskoči: snmp_*, ip_forwarding, ipDefaultTTL, sysServices, Cached RAM, Free RAM, Total RAM, ifOperStatus, radio_2g_rx_bytes, radio_5g_rx_bytes, radio_2g_tx_bytes, radio_5g_tx_bytes (brez _bps!)
-- VSAKA celica MORA imeti "metric_name" iz seznama
-- Uporabi SAMO metric_name-e iz zgornjega seznama
-- SAMO JSON brez razlage.""",
+Rules:
+- Make UP TO 10 ROWS - use ALL available metrics!
+- Min 5 rows, max 10 rows
+- Max 4 cells per row
+- REQUIRED STRUCTURE (if metrics exist):
+  * Row 1: sys_uptime + CPU + RAM + temperature (info bar)
+  * Row 2: fans (fan widget) - only if fan* metrics exist
+  * Row 3-4: main interface traffic RX/TX (if_in_hc / if_out_hc _bps)
+  * Row 5-6: WiFi radio metrics (clients, channel, txpower) - only for AP
+  * Row 7-8: WiFi traffic (radio_Xg_rx/tx_bytes_bps) - only for AP
+  * Row 9-10: other metrics by AI judgement (chassis, power, BSS, etc.)
+- SKIP rows for which NO metrics exist in the list
+- Skip: snmp_*, ip_forwarding, ipDefaultTTL, sysServices, Cached RAM, Free RAM, Total RAM, ifOperStatus, radio_2g_rx_bytes, radio_5g_rx_bytes, radio_2g_tx_bytes, radio_5g_tx_bytes (without _bps!)
+- EVERY cell MUST have "metric_name" from the list
+- Use ONLY metric_names from the list above
+- ONLY JSON no explanation.""",
         max_tokens=4000
     )
 
     try:
         clean = re.sub(r'```(?:json)?', '', response).strip().rstrip('`')
         layout = json.loads(clean)
-        # Dodaj cell.id če ga AI ni generiral
+        # Add cell.id if AI did not generate it
         for ri, row in enumerate(layout):
             if not row.get("id"):
                 row["id"] = f"row{ri+1}"
@@ -792,7 +792,7 @@ Pravila:
                         )
                         AND tier=2
                     """, device_id, metric)
-            log.info(f"  Tier upgrade: {len(selected_metrics)} metrik → tier=1")
+            log.info(f"  Tier upgrade: {len(selected_metrics)} metrics → tier=1")
 
         return {"layout": layout, "device": dict(device)}
     except Exception as e:
@@ -803,11 +803,11 @@ Pravila:
 @app.post("/api/ai/generate-vendor-profile/{device_id}")
 async def generate_vendor_profile(device_id: int):
     """
-    AI samodejno odkrije OID-e naprave in ustvari vendor profil.
-    1. Prebere napravo iz DB
-    2. SNMP walk na ključnih OID deblih
-    3. AI analizira walk in predlaga profil
-    4. Shrani JSON profil + vnese v oid_templates + device_oids
+    AI auto-discovers device OIDs and creates a vendor profile.
+    1. Reads device from DB
+    2. SNMP walk on key OID subtrees
+    3. AI analyzes walk and suggests profile
+    4. Saves JSON profile + inserts into oid_templates + device_oids
     """
     async with pool.acquire() as conn:
         device = await conn.fetchrow("""
@@ -816,7 +816,7 @@ async def generate_vendor_profile(device_id: int):
             FROM devices WHERE id=$1
         """, device_id)
         if not device:
-            raise HTTPException(404, "Naprava ne obstaja")
+            raise HTTPException(404, "Device not found")
 
     device = dict(device)
     ip        = str(device["ip_address"]).replace("/32", "")
@@ -826,10 +826,10 @@ async def generate_vendor_profile(device_id: int):
     dtype     = device["device_type"] or "unknown"
     sysoid    = device["sys_object_id"] or ""
 
-    log.info(f"Generiram vendor profil za {device['name']} ({ip})")
+    log.info(f"Generating vendor profile for {device['name']} ({ip})")
 
-    # ── Korak 1: Beri iz tier=2 kataloga ali naredi svež walk ───────────────
-    # Določi vendor enterprise OID prefix iz sysObjectID
+    # ── Step 1: Read from tier=2 catalog or do a fresh walk ─────────────────
+    # Determine vendor enterprise OID prefix from sysObjectID
     vendor_enterprise_oid = None
     if sysoid:
         clean_soid = sysoid.replace("iso.", "1.").lstrip(".")
@@ -838,7 +838,7 @@ async def generate_vendor_profile(device_id: int):
             vendor_enterprise_oid = ".".join(parts[:7])
             log.info(f"  Vendor enterprise OID: {vendor_enterprise_oid}")
 
-    # Najprej poskusi brati iz tier=2 kataloga
+    # First try reading from tier=2 catalog
     async with pool.acquire() as conn:
         tier2_rows = await conn.fetch("""
             SELECT DISTINCT ON (raw_oid)
@@ -866,10 +866,10 @@ async def generate_vendor_profile(device_id: int):
             else:
                 generic_lines.append(line)
         walk_text = "\n".join(vendor_lines[:200] + generic_lines[:100])
-        data_source = f"tier2 katalog ({len(tier2_rows)} OID-ov, {len(vendor_lines)} vendor)"
+        data_source = f"tier2 catalog ({len(tier2_rows)} OIDs, {len(vendor_lines)} vendor)"
     else:
-        # Tier2 prazen — naredi svež SNMP walk
-        log.info("  Tier2 prazen — delam svež SNMP walk...")
+        # Tier2 empty — do a fresh SNMP walk
+        log.info("  Tier2 empty — doing fresh SNMP walk...")
         WALK_BASES = [
             ("1.3.6.1.2.1.1",   50),
             ("1.3.6.1.2.1.2.2", 100),
@@ -897,16 +897,16 @@ async def generate_vendor_profile(device_id: int):
                 log.warning(f"  Walk {base}: {e}")
 
         if not walk_lines:
-            return {"error": "Ni tier2 podatkov in SNMP walk ni uspel"}
+            return {"error": "No tier2 data and SNMP walk failed"}
         walk_text = "\n".join(walk_lines[:300])
-        data_source = f"svež SNMP walk ({len(walk_lines)} OID-ov)"
+        data_source = f"fresh SNMP walk ({len(walk_lines)} OIDs)"
 
     log.info(f"  Podatki: {data_source}")
 
-    # ── Korak 3: AI analiza ───────────────────────────────────────────────────
-    system = """Si expert za SNMP monitoring in network management.
-Na podlagi SNMP walk rezultatov identificiraš pomembne OID-e in ustvariš monitoring profil.
-Vrni SAMO veljaven JSON, brez razlage ali markdown."""
+    # ── Step 3: AI analysis ──────────────────────────────────────────────────
+    system = """You are an expert in SNMP monitoring and network management.
+Based on SNMP walk results, identify important OIDs and create a monitoring profile.
+Return ONLY valid JSON, without explanation or markdown."""
 
     user = f"""Analiziraj SNMP walk rezultate in ustvari monitoring profil.
 
@@ -918,7 +918,7 @@ sysObjectID: {sysoid}
 SNMP Walk rezultati:
 {walk_text}
 
-Ustvari JSON vendor profil v točno tem formatu:
+Create a JSON vendor profile in exactly this format:
 {{
   "name": "Vendor Model",
   "vendor": "vendor_lowercase",
@@ -935,10 +935,10 @@ Ustvari JSON vendor profil v točno tem formatu:
 }}
 
 Pravila:
-- Vključi SAMO OID-e ki so prisotni v walk rezultatih
+- Include ONLY OIDs that are present in the walk results
 - name mora biti kratko, opisno, brez presledkov (use_underscore)
-- unit: "%", "°C", "bytes", "bps", "dBm", "W", "V", "" (prazno če ni enote)
-- is_table: true če OID konča s tabelo (več instanc z .1, .2, .3...)
+- unit: "%", "°C", "bytes", "bps", "dBm", "W", "V", "" (empty if no unit)
+- is_table: true if OID represents a table (multiple instances with .1, .2, .3...)
 - Prioritiziraj: CPU, RAM, temperatura, promet, status
 - Max 30 OID-ov
 - SAMO JSON, brez razlage"""
@@ -958,18 +958,18 @@ Pravila:
         return {"error": f"AI odgovor ni veljaven JSON: {e}", "raw": response[:300]}
 
     if "oids" not in profile or not profile["oids"]:
-        return {"error": "AI ni našel nobenih OID-ov", "raw": response[:300]}
+        return {"error": "AI found no OIDs", "raw": response[:300]}
 
-    # ── Korak 4: Shrani vendor profil JSON ───────────────────────────────────
+    # ── Step 4: Save vendor profile JSON ─────────────────────────────────────
     profiles_dir = "/app/vendor_profiles"
     os.makedirs(profiles_dir, exist_ok=True)
     safe_name = re.sub(r'[^a-z0-9_]', '_', profile.get("vendor", vendor).lower())
     profile_path = f"{profiles_dir}/{safe_name}_ai.json"
     with open(profile_path, "w") as f:
         json.dump(profile, f, indent=2, ensure_ascii=False)
-    log.info(f"Profil shranjen: {profile_path}")
+    log.info(f"Profile saved: {profile_path}")
 
-    # ── Korak 5: Vnesi v oid_templates in device_oids ─────────────────────────
+    # ── Step 5: Insert into oid_templates and device_oids ────────────────────
     inserted_templates = 0
     inserted_device = 0
 
@@ -984,7 +984,7 @@ Pravila:
             if not oid_name or not oid_val:
                 continue
 
-            # Vnesi v oid_templates (če ne obstaja)
+            # Insert into oid_templates (if not exists)
             tmpl_id = await conn.fetchval("""
                 INSERT INTO oid_templates (name, oid, vendor, unit, description, is_table, multiplier)
                 VALUES ($1, $2, $3, $4, $5, $6, 1.0)
@@ -999,7 +999,7 @@ Pravila:
             if tmpl_id:
                 inserted_templates += 1
 
-                # Vnesi v device_oids (tier=1, enabled=true)
+                # Insert into device_oids (tier=1, enabled=true)
                 await conn.execute("""
                     INSERT INTO device_oids (device_id, oid_template_id, enabled, tier)
                     VALUES ($1, $2, true, 1)
@@ -1007,7 +1007,7 @@ Pravila:
                 """, device_id, tmpl_id)
                 inserted_device += 1
 
-        # Posodobi vendor profil na napravi
+        # Update vendor profile on device
         await conn.execute("""
             UPDATE devices SET
                 vendor_profile = $1,
@@ -1016,7 +1016,7 @@ Pravila:
             WHERE id = $3
         """, safe_name, profile.get("vendor", vendor), device_id)
 
-    log.info(f"Profil generiran: {inserted_templates} templates, {inserted_device} device OID-ov")
+    log.info(f"Profile generated: {inserted_templates} templates, {inserted_device} device OIDs")
 
     return {
         "success": True,

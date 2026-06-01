@@ -1,8 +1,8 @@
 """
 Net-SNMPMon — SNMP Poller v4
-- Tier 1: aktivni monitoring (dolgoročno shranjevanje)
-- Tier 2: katalog OID-ov (zadnjih 24h, auto-cleanup)
-- Smart whitelist za predlog aktivnih OID-ov
+- Tier 1: active monitoring (long-term storage)
+- Tier 2: OID catalog (last 24h, auto-cleanup)
+- Smart whitelist for suggesting active OIDs
 """
 
 import asyncio
@@ -59,7 +59,7 @@ DEFAULT_OIDS_V1 = [
 
 COUNTER_METRICS = {"if_in_hc", "if_out_hc", "if_in_octets", "if_out_octets", "IF In Octets", "IF Out Octets", "rx_bytes", "tx_bytes", "rx_byte", "tx_byte", "bss_tx", "bss_rx"}
 
-# Zadnji cleanup tier2
+# Last tier2 cleanup timestamp
 _last_tier2_cleanup = 0
 
 
@@ -136,7 +136,7 @@ async def snmp_walk_table(engine, ip, community, base_oid, version="2c"):
 
 
 async def get_device_oids(pool: asyncpg.Pool, device_id: int) -> list:
-    """Vrni OID-e ločene po tierih."""
+    """Return OIDs separated by tier."""
     async with pool.acquire() as conn:
         rows = await conn.fetch("""
             SELECT
@@ -154,7 +154,7 @@ async def get_device_oids(pool: asyncpg.Pool, device_id: int) -> list:
 
 
 async def cleanup_tier2_metrics(pool: asyncpg.Pool):
-    """Izbriši tier2 metrike starejše od TIER2_RETENTION_HOURS — v batch-ih."""
+    """Delete tier2 metrics older than TIER2_RETENTION_HOURS — in batches."""
     global _last_tier2_cleanup
     now = _time.monotonic()
     # Cleanup vsako uro
@@ -164,7 +164,7 @@ async def cleanup_tier2_metrics(pool: asyncpg.Pool):
     try:
         total_deleted = 0
         async with pool.acquire() as conn:
-            # Briši v batch-ih po 10000 vrstic da ne prekoračimo statement_timeout
+            # Delete in batches of 10000 rows to avoid statement_timeout
             while True:
                 deleted = await conn.fetchval(
                     f"""WITH d AS (
@@ -181,9 +181,9 @@ async def cleanup_tier2_metrics(pool: asyncpg.Pool):
                 if not deleted or deleted == 0:
                     break
                 total_deleted += deleted
-                await asyncio.sleep(0.1)  # kratek premor med batch-i
+                await asyncio.sleep(0.1)  # short pause between batches
         if total_deleted > 0:
-            log.info(f"Tier2 cleanup: {total_deleted} starih metrik izbrisanih")
+            log.info(f"Tier2 cleanup: {total_deleted} old metrics deleted")
     except Exception as e:
         log.warning(f"Tier2 cleanup error: {e}")
 
@@ -204,14 +204,14 @@ def compute_delta(cache_key, now, new_val):
     return None
 
 
-# Cache za interface imena - osvežimo enkrat na 5 minut
+# Interface name cache — refresh once every 5 minutes
 _ifname_cache = {}  # device_id -> last_update timestamp
 
 async def update_interface_names(pool, engine, ip, community, version, device_id):
-    """Poberi ifDescr in shrani v interface_names tabelo."""
+    """Fetch ifDescr and save to interface_names table."""
     import time
     last = _ifname_cache.get(device_id, 0)
-    if time.monotonic() - last < 300:  # 5 minut cache
+    if time.monotonic() - last < 300:  # 5 minute cache
         return
     _ifname_cache[device_id] = time.monotonic()
     try:
@@ -233,9 +233,9 @@ async def update_interface_names(pool, engine, ip, community, version, device_id
                     """, device_id, idx, name)
                 except Exception:
                     pass
-        log.debug(f"Interface imena posodobljena za device {device_id}: {len(rows)} interfaceov")
+        log.debug(f"Interface names updated for device {device_id}: {len(rows)} interfaces")
     except Exception as e:
-        log.warning(f"update_interface_names napaka za {ip}: {e}")
+        log.warning(f"update_interface_names error for {ip}: {e}")
 
 async def poll_device(pool: asyncpg.Pool, device: dict, engine: SnmpEngine):
     ip        = str(device["ip_address"]).replace("/32", "")
@@ -264,9 +264,9 @@ async def poll_device(pool: asyncpg.Pool, device: dict, engine: SnmpEngine):
         metric     = oid_def["name"]
         is_table   = oid_def.get("is_table", False)
         multiplier = float(oid_def.get("multiplier") or 1.0)
-        # Guard: preskoči če je name ali oid None
+        # Guard: skip if name or oid is None
         if not metric or not oid_str:
-            log.debug(f"process_oid: preskočen OID z None name/oid: {oid_def}")
+            log.debug(f"process_oid: skipped OID with None name/oid: {oid_def}")
             return
         is_counter = any(c in metric for c in COUNTER_METRICS)
         rows = tier1_rows if tier == 1 else tier2_rows
@@ -327,9 +327,9 @@ async def poll_device(pool: asyncpg.Pool, device: dict, engine: SnmpEngine):
                    VALUES ($1,$2,$3,$4,$5,$6,$7)""",
                 all_rows
             )
-        log.info(f"  {device['name']} ({ip}): {len(tier1_rows)} T1 + {len(tier2_rows)} T2 metrik")
+        log.info(f"  {device['name']} ({ip}): {len(tier1_rows)} T1 + {len(tier2_rows)} T2 metrics")
     else:
-        log.warning(f"  {device['name']} ({ip}): ni vrednosti")
+        log.warning(f"  {device['name']} ({ip}): no values")
 
     # Threshold check samo za tier1
     if current_metrics:
@@ -408,7 +408,7 @@ async def poll_ping_device(pool, device: dict):
                 VALUES ($1, 'ping_fail', 'critical', $2, $3)
             """, device_id, f"{name} ({ip}) not responding to ping - 3 consecutive failures", now)
             await send_notification(device_id, name, 'ping_fail', 'critical',
-                f"{name} ({ip}) ne odgovarja na ping - 3 zaporedni neuspehi", False)
+                f"{name} ({ip}) not responding to ping - 3 consecutive failures", False)
         elif result['reachable'] and _ping_fail_count.get(device_id, 0) == 0:
             updated = await conn.execute("""
                 UPDATE alerts SET resolved_at=$1
@@ -416,7 +416,7 @@ async def poll_ping_device(pool, device: dict):
             """, now, device_id)
             if updated != "UPDATE 0":
                 await send_notification(device_id, name, 'ping_fail', 'critical',
-                    f"{name} ({ip}) je spet dosegljiv", True)
+                    f"{name} ({ip}) is reachable again", True)
 
     log.info(f"  {name} ({ip}): ping {'OK' if result['reachable'] else 'FAIL'} RTT={result['rtt_avg']:.1f}ms")
 
@@ -483,7 +483,7 @@ async def poll_http_device(pool, device: dict):
                 VALUES ($1, 'http_fail', 'critical', $2, $3) ON CONFLICT DO NOTHING
             """, device_id, f"{name} ({url}) HTTP not OK", now)
             await send_notification(device_id, name, 'http_fail', 'critical',
-                f"{name} ({url}) HTTP ne odgovarja - 3 zaporedni neuspehi", False)
+                f"{name} ({url}) HTTP not responding - 3 consecutive failures", False)
         elif reachable and _http_fail_count.get(device_id, 0) == 0:
             updated = await conn.execute("""
                 UPDATE alerts SET resolved_at=$1
@@ -491,7 +491,7 @@ async def poll_http_device(pool, device: dict):
             """, now, device_id)
             if updated != "UPDATE 0":
                 await send_notification(device_id, name, 'http_fail', 'critical',
-                    f"{name} ({url}) je spet dosegljiv (HTTP 200)", True)
+                    f"{name} ({url}) is reachable again (HTTP 200)", True)
 
     _http_last_check[device_id] = _time.monotonic()
     log.info(f"  {name} ({url}): HTTP {'OK' if reachable else 'FAIL'} {status_code} {response_ms:.0f}ms")
@@ -513,9 +513,9 @@ async def load_thresholds(pool):
                              timeout=aiohttp.ClientTimeout(total=5)) as r:
                 _thresholds_cache = await r.json()
                 _thresholds_last_load = _time.monotonic()
-                log.info(f"Thresholds naloženi: {len(_thresholds_cache)}")
+                log.info(f"Thresholds loaded: {len(_thresholds_cache)}")
     except Exception as e:
-        log.warning(f"Thresholds load napaka: {e}")
+        log.warning(f"Thresholds load error: {e}")
 
 
 async def check_thresholds(pool, device_id, device_name, metrics):
@@ -540,9 +540,9 @@ async def check_thresholds(pool, device_id, device_name, metrics):
             elif lo is not None and val < lo:
                 new_state = "lo"
             if new_state != "ok" and prev_state == "ok":
-                direction = "previsoka" if new_state == "hi" else "prenizka"
+                direction = "too high" if new_state == "hi" else "too low"
                 limit = hi if new_state == "hi" else lo
-                msg = f"{device_name}: {metric} = {val:.2f} ({direction}, prag: {limit})"
+                msg = f"{device_name}: {metric} = {val:.2f} ({direction}, threshold: {limit})"
                 log.warning(f"THRESHOLD ALARM: {msg}")
                 await conn.execute("""
                     INSERT INTO alerts (device_id, alert_type, severity, message, triggered_at)
@@ -551,7 +551,7 @@ async def check_thresholds(pool, device_id, device_name, metrics):
                 await send_notification(device_id, device_name,
                     f"threshold_{metric}", severity, msg, False)
             elif new_state == "ok" and prev_state != "ok":
-                msg = f"{device_name}: {metric} = {val:.2f} (vrednost normalna)"
+                msg = f"{device_name}: {metric} = {val:.2f} (value normal)"
                 updated = await conn.execute("""
                     UPDATE alerts SET resolved_at=$1
                     WHERE device_id=$2 AND alert_type=$3 AND resolved_at IS NULL
@@ -574,25 +574,25 @@ async def send_notification(device_id, device_name, alert_type, severity, messag
                 "message": message, "resolved": resolved
             }, timeout=aiohttp.ClientTimeout(total=5))
     except Exception as e:
-        log.warning(f"Notifikacija ni bila poslana: {e}")
+        log.warning(f"Notification could not be sent: {e}")
 
 
 async def create_pool_with_retry():
     for attempt in range(10):
         try:
             p = await asyncpg.create_pool(**DB_CONFIG, min_size=2, max_size=10)
-            log.info("DB povezava uspešna!")
+            log.info("DB connection successful!")
             return p
         except Exception as e:
             log.warning(f"DB ({attempt+1}/10): {e}")
             await asyncio.sleep(3)
-    raise RuntimeError("DB ni dosegljiva!")
+    raise RuntimeError("DB is not reachable!")
 
 
 async def main():
     global _http_semaphore
     _http_semaphore = asyncio.Semaphore(5)
-    log.info(f"SNMP Poller v4 zaganja... interval={POLL_INTERVAL}s tier2_retention={TIER2_RETENTION_HOURS}h")
+    log.info(f"SNMP Poller v4 starting... interval={POLL_INTERVAL}s tier2_retention={TIER2_RETENTION_HOURS}h")
     pool   = await create_pool_with_retry()
     engine = SnmpEngine()
 
@@ -608,7 +608,7 @@ async def main():
                     "COALESCE(check_interval, 60) as check_interval "
                     "FROM devices WHERE enabled=TRUE"
                 )
-            log.info(f"Polling {len(devices)} naprav...")
+            log.info(f"Polling {len(devices)} devices...")
             snmp_devs = [d for d in devices if dict(d)['monitor_type'] not in ('ping','http')]
             ping_devs = [d for d in devices if dict(d)['monitor_type'] == 'ping']
             http_devs = [d for d in devices if dict(d)['monitor_type'] == 'http']
@@ -621,7 +621,7 @@ async def main():
                 if isinstance(r, Exception):
                     log.error(f"Task {i} failed: {type(r).__name__}: {r}")
         except Exception as e:
-            log.error(f"Polling napaka: {e}")
+            log.error(f"Polling error: {e}")
         await asyncio.sleep(POLL_INTERVAL)
 
 
