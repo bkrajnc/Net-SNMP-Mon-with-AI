@@ -6,6 +6,7 @@ Network monitoring system — SNMP polling, Syslog server, REST API, AI-assisted
 ---
 
 ## 📋 Table of Contents
+- [Support this Project](#support-this-project)
 - [Requirements](#requirements)
 - [Install Docker](#install-docker)
 - [Network Configuration](#network-configuration)
@@ -16,6 +17,21 @@ Network monitoring system — SNMP polling, Syslog server, REST API, AI-assisted
 - [Upgrade](#upgrade)
 - [API Endpoints](#api-endpoints)
 - [Troubleshooting](#troubleshooting)
+
+---
+
+## Support this Project
+
+Net-SNMPMon is free and open-source software, released under the **GPL-3.0** license. It's developed and maintained independently — if it's useful to you, consider supporting its continued development.
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/bkrajnc)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-sponsor-ea4aaa?logo=github-sponsors&logoColor=white)](https://github.com/sponsors/bkrajnc)
+
+### Professional Support
+
+Need something beyond the community edition? Custom SNMP OID profiles for your specific hardware, deployment assistance, or general setup help are available on request.
+
+Contact: **boris.krajnc@gmail.com**
 
 ---
 
