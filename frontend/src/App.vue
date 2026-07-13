@@ -109,6 +109,7 @@
           <i class="ti ti-logout sb-icon" aria-hidden="true"></i>
           <span class="sb-label">Logout</span>
         </button>
+        <div class="sb-version">v1.0.0</div>
       </div>
     </nav>
 
@@ -376,5 +377,13 @@ code { color:var(--accent); font-size:12px; font-family:monospace; }
   padding:0.5rem 0.75rem; font-size:0.8rem;
   color:var(--text-dim); white-space:nowrap;
   overflow:hidden; cursor:default;
+}
+
+/* Version tag */
+.sb-version {
+  padding:0.35rem 0 0.1rem;
+  font-size:0.6rem; color:var(--text-dim);
+  white-space:nowrap; overflow:hidden;
+  text-align:center;
 }
 </style>
