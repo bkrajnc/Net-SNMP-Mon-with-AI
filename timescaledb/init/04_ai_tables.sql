@@ -1,4 +1,4 @@
--- AI Assistant tabele
+-- AI Assistant tables
 CREATE TABLE IF NOT EXISTS ai_device_analysis (
     device_id   INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
     analysis    JSONB NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS ai_device_svg (
     created_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Dodaj if_alias v interface_names če ne obstaja
+-- Add if_alias to interface_names if it doesn't exist
 ALTER TABLE interface_names ADD COLUMN IF NOT EXISTS if_alias VARCHAR(256);
 
-SELECT 'AI tabele OK' as status;
+SELECT 'AI tables OK' as status;

@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS public.discovered_oids (
 -- Name: TABLE discovered_oids; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.discovered_oids IS 'Net-SNMPMon: Rezultati SNMP walk wizard-a za neznane naprave';
+COMMENT ON TABLE public.discovered_oids IS 'Net-SNMPMon: Results of the SNMP walk wizard for unknown devices';
 
 
 --
@@ -686,7 +686,7 @@ CREATE TABLE IF NOT EXISTS public.vendor_profiles (
 -- Name: TABLE vendor_profiles; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.vendor_profiles IS 'Net-SNMPMon: Vendor auto-detection na osnovi sysObjectID';
+COMMENT ON TABLE public.vendor_profiles IS 'Net-SNMPMon: Vendor auto-detection based on sysObjectID';
 
 
 --

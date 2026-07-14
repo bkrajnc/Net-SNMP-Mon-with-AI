@@ -1,13 +1,13 @@
 -- ═══════════════════════════════════════════════════════════
--- Net-SNMPMon — inicializacijska shema
--- Požene se ENKRAT ob prvem zagonu timescaledb containerja
+-- Net-SNMPMon — initialization schema
+-- Runs ONCE on first startup of the timescaledb container
 -- ═══════════════════════════════════════════════════════════
 
--- Aktiviraj TimescaleDB extension
+-- Enable TimescaleDB extension
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
 -- ─────────────────────────────────────────────
--- NAPRAVE (devices)
+-- DEVICES
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS devices (
     id              SERIAL PRIMARY KEY,
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS devices (
     snmp_community  VARCHAR(128) DEFAULT 'public',
     snmp_version    VARCHAR(4)   DEFAULT '2c',
     snmp_port       INTEGER      DEFAULT 161,
-    -- SNMPv3 polja
+    -- SNMPv3 fields
     snmp_v3_user    VARCHAR(64),
     snmp_v3_auth    VARCHAR(128),
     snmp_v3_priv    VARCHAR(128),
@@ -31,37 +31,37 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 
 -- ─────────────────────────────────────────────
--- SNMP METRIKE — hypertable (time-series)
+-- SNMP METRICS — hypertable (time-series)
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS snmp_metrics (
     time            TIMESTAMPTZ  NOT NULL,
     device_id       INTEGER      NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
     metric_name     VARCHAR(128) NOT NULL,   -- cpu_util, mem_used, if_in_octets...
     metric_value    DOUBLE PRECISION,
-    interface_idx   INTEGER,                 -- NULL za device-level metrike
-    raw_oid         VARCHAR(256)             -- za debugging
+    interface_idx   INTEGER,                 -- NULL for device-level metrics
+    raw_oid         VARCHAR(256)             -- for debugging
 );
 
--- Pretvori v TimescaleDB hypertable (particija po 7 dneh)
+-- Convert to TimescaleDB hypertable (partitioned by 7 days)
 SELECT create_hypertable('snmp_metrics', 'time',
     chunk_time_interval => INTERVAL '7 days',
     if_not_exists => TRUE
 );
 
--- Indeksi za hitre poizvedbe
+-- Indexes for fast queries
 CREATE INDEX IF NOT EXISTS idx_snmp_metrics_device_time
     ON snmp_metrics (device_id, time DESC);
 CREATE INDEX IF NOT EXISTS idx_snmp_metrics_name_time
     ON snmp_metrics (metric_name, time DESC);
 
--- Avtomatski retention: hrani 1 leto, potem briši
+-- Automatic retention: keep 1 year, then delete
 SELECT add_retention_policy('snmp_metrics',
     INTERVAL '365 days',
     if_not_exists => TRUE
 );
 
 -- ─────────────────────────────────────────────
--- VMESNIKI (interfaces)
+-- INTERFACES
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS interfaces (
     id              SERIAL PRIMARY KEY,
@@ -79,14 +79,14 @@ CREATE TABLE IF NOT EXISTS interfaces (
 );
 
 -- ─────────────────────────────────────────────
--- SYSLOG EVENTI — JSONB za fleksibilne formate
+-- SYSLOG EVENTS — JSONB for flexible formats
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS syslog_events (
     id              BIGSERIAL,
     received_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     source_ip       INET,
     device_id       INTEGER REFERENCES devices(id) ON DELETE SET NULL,
-    -- RFC 5424 standardna polja
+    -- RFC 5424 standard fields
     facility        SMALLINT,    -- 0-23
     severity        SMALLINT,    -- 0-7 (0=emerg, 7=debug)
     hostname        VARCHAR(255),
@@ -94,12 +94,12 @@ CREATE TABLE IF NOT EXISTS syslog_events (
     proc_id         VARCHAR(128),
     msg_id          VARCHAR(32),
     message         TEXT,
-    -- Surovi podatki + parsed key-value pari
+    -- Raw data + parsed key-value pairs
     raw_message     TEXT,
     structured_data JSONB        DEFAULT '{}'
 );
 
--- Hypertable za syslog (particija po 1 dnevu — veliko volumna)
+-- Hypertable for syslog (partitioned by 1 day — high volume)
 SELECT create_hypertable('syslog_events', 'received_at',
     chunk_time_interval => INTERVAL '1 day',
     if_not_exists => TRUE
@@ -111,21 +111,21 @@ CREATE INDEX IF NOT EXISTS idx_syslog_severity_time
     ON syslog_events (severity, received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_syslog_device_time
     ON syslog_events (device_id, received_at DESC);
--- Full-text iskanje po sporočilih
+-- Full-text search over messages
 CREATE INDEX IF NOT EXISTS idx_syslog_message_fts
     ON syslog_events USING GIN (to_tsvector('english', COALESCE(message, '')));
--- JSONB iskanje
+-- JSONB search
 CREATE INDEX IF NOT EXISTS idx_syslog_structured
     ON syslog_events USING GIN (structured_data);
 
--- Syslog retention: hrani 90 dni
+-- Syslog retention: keep 90 days
 SELECT add_retention_policy('syslog_events',
     INTERVAL '90 days',
     if_not_exists => TRUE
 );
 
 -- ─────────────────────────────────────────────
--- ALARMI (alerts)
+-- ALERTS
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS alerts (
     id              SERIAL PRIMARY KEY,
@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS lldp_neighbors (
 );
 
 -- ─────────────────────────────────────────────
--- TESTNI DEVICE (za development)
+-- TEST DEVICE (for development)
 -- ─────────────────────────────────────────────
 INSERT INTO devices (name, ip_address, device_type, vendor, model, snmp_community)
 VALUES
@@ -203,7 +203,7 @@ CREATE TABLE IF NOT EXISTS users (
     active        BOOLEAN DEFAULT true
 );
 
--- Default admin user (geslo: Admin@2026!)
+-- Default admin user (password: Admin@2026!)
 INSERT INTO users (username, password_hash, role, full_name)
 VALUES ('admin', '$2b$12$rAd7OfUJX2UYbjjrBrafQ.wRgCxkgqLn8GCu3C4E2mfqrQsqvNb3i', 'admin', 'Administrator')
 ON CONFLICT (username) DO NOTHING;

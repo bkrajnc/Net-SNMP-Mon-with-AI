@@ -62,27 +62,27 @@ COPY public.oid_categories (id, name, icon, sort) FROM stdin;
 --
 
 COPY public.oid_templates (id, category_id, name, oid, mib, unit, description, vendor, is_table, multiplier, created_at) FROM stdin;
-6	2	CPU Load (HOST-RES)	1.3.6.1.2.1.25.3.3.1.2	HOST-RESOURCES-MIB	%	hrProcessorLoad - obremenitev CPU	generic	f	1	2026-04-26 15:30:53.568071+00
-11	2	Cisco CPU 5sec	1.3.6.1.4.1.9.2.1.56.0	OLD-CISCO-CPU-MIB	%	Cisco CPU 5 sekund	cisco	f	1	2026-04-26 15:30:53.568071+00
-12	2	Cisco CPU 1min	1.3.6.1.4.1.9.2.1.57.0	OLD-CISCO-CPU-MIB	%	Cisco CPU 1 minuta	cisco	f	1	2026-04-26 15:30:53.568071+00
-13	2	Cisco CPU 5min	1.3.6.1.4.1.9.2.1.58.0	OLD-CISCO-CPU-MIB	%	Cisco CPU 5 minut	cisco	f	1	2026-04-26 15:30:53.568071+00
-14	2	MikroTik CPU Load	1.3.6.1.4.1.14988.1.1.3.14.0	MIKROTIK-MIB	%	MikroTik CPU obremenitev	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-16	3	Total RAM	1.3.6.1.2.1.25.2.2.0	HOST-RESOURCES-MIB	bytes	hrMemorySize - skupni RAM	generic	f	1	2026-04-26 15:30:53.568071+00
-20	3	Cisco Free Memory	1.3.6.1.4.1.9.9.48.1.1.1.5.1	CISCO-ENHANCED-MEMPOOL-MIB	bytes	Cisco prosti pomnilnik	cisco	f	1	2026-04-26 15:30:53.568071+00
-21	3	Cisco Used Memory	1.3.6.1.4.1.9.9.48.1.1.1.6.1	CISCO-ENHANCED-MEMPOOL-MIB	bytes	Cisco zaseden pomnilnik	cisco	f	1	2026-04-26 15:30:53.568071+00
-22	3	MikroTik Free Memory	1.3.6.1.4.1.14988.1.1.3.5.0	MIKROTIK-MIB	bytes	MikroTik prosti RAM	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-23	3	MikroTik Total Memory	1.3.6.1.4.1.14988.1.1.3.4.0	MIKROTIK-MIB	bytes	MikroTik skupni RAM	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-24	4	Disk Used (HOST-RES)	1.3.6.1.2.1.25.2.3.1.6	HOST-RESOURCES-MIB	blocks	hrStorageUsed - zaseden disk (tabela)	generic	f	1	2026-04-26 15:30:53.568071+00
-25	4	Disk Size (HOST-RES)	1.3.6.1.2.1.25.2.3.1.5	HOST-RESOURCES-MIB	blocks	hrStorageSize - velikost diska (tabela)	generic	f	1	2026-04-26 15:30:53.568071+00
-37	6	TCP Curr Estab	1.3.6.1.2.1.6.9.0	TCP-MIB		tcpCurrEstab - trenutne TCP povezave	generic	f	1	2026-04-26 15:30:53.568071+00
+6	2	CPU Load (HOST-RES)	1.3.6.1.2.1.25.3.3.1.2	HOST-RESOURCES-MIB	%	hrProcessorLoad - CPU load	generic	f	1	2026-04-26 15:30:53.568071+00
+11	2	Cisco CPU 5sec	1.3.6.1.4.1.9.2.1.56.0	OLD-CISCO-CPU-MIB	%	Cisco CPU 5 seconds	cisco	f	1	2026-04-26 15:30:53.568071+00
+12	2	Cisco CPU 1min	1.3.6.1.4.1.9.2.1.57.0	OLD-CISCO-CPU-MIB	%	Cisco CPU 1 minute	cisco	f	1	2026-04-26 15:30:53.568071+00
+13	2	Cisco CPU 5min	1.3.6.1.4.1.9.2.1.58.0	OLD-CISCO-CPU-MIB	%	Cisco CPU 5 minutes	cisco	f	1	2026-04-26 15:30:53.568071+00
+14	2	MikroTik CPU Load	1.3.6.1.4.1.14988.1.1.3.14.0	MIKROTIK-MIB	%	MikroTik CPU load	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+16	3	Total RAM	1.3.6.1.2.1.25.2.2.0	HOST-RESOURCES-MIB	bytes	hrMemorySize - total RAM	generic	f	1	2026-04-26 15:30:53.568071+00
+20	3	Cisco Free Memory	1.3.6.1.4.1.9.9.48.1.1.1.5.1	CISCO-ENHANCED-MEMPOOL-MIB	bytes	Cisco free memory	cisco	f	1	2026-04-26 15:30:53.568071+00
+21	3	Cisco Used Memory	1.3.6.1.4.1.9.9.48.1.1.1.6.1	CISCO-ENHANCED-MEMPOOL-MIB	bytes	Cisco used memory	cisco	f	1	2026-04-26 15:30:53.568071+00
+22	3	MikroTik Free Memory	1.3.6.1.4.1.14988.1.1.3.5.0	MIKROTIK-MIB	bytes	MikroTik free RAM	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+23	3	MikroTik Total Memory	1.3.6.1.4.1.14988.1.1.3.4.0	MIKROTIK-MIB	bytes	MikroTik total RAM	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+24	4	Disk Used (HOST-RES)	1.3.6.1.2.1.25.2.3.1.6	HOST-RESOURCES-MIB	blocks	hrStorageUsed - used disk (table)	generic	f	1	2026-04-26 15:30:53.568071+00
+25	4	Disk Size (HOST-RES)	1.3.6.1.2.1.25.2.3.1.5	HOST-RESOURCES-MIB	blocks	hrStorageSize - disk size (table)	generic	f	1	2026-04-26 15:30:53.568071+00
+37	6	TCP Curr Estab	1.3.6.1.2.1.6.9.0	TCP-MIB		tcpCurrEstab - current TCP connections	generic	f	1	2026-04-26 15:30:53.568071+00
 39	7	MikroTik Signal	1.3.6.1.4.1.14988.1.1.1.2.1.3.1	MIKROTIK-MIB	dBm	WiFi signal strength	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-40	7	MikroTik TX Rate	1.3.6.1.4.1.14988.1.1.1.2.1.11.1	MIKROTIK-MIB	bps	WiFi TX hitrost	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-41	7	MikroTik CCQ	1.3.6.1.4.1.14988.1.1.1.2.1.10.1	MIKROTIK-MIB	%	WiFi CCQ kakovost povezave	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-42	8	Cisco Temp Inlet	1.3.6.1.4.1.9.9.13.1.3.1.3	CISCO-ENVMON-MIB	°C	Cisco temperatura inlet	cisco	f	1	2026-04-26 15:30:53.568071+00
-43	8	Extreme Temp	1.3.6.1.4.1.1916.1.1.1.8.0	EXTREME-SYSTEM-MIB	°C	Extreme temperatura	extreme	f	1	2026-04-26 15:30:53.568071+00
-44	8	MikroTik Voltage	1.3.6.1.4.1.14988.1.1.3.8.0	MIKROTIK-MIB	V	MikroTik napajalna napetost	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-45	8	MikroTik Temperature	1.3.6.1.4.1.14988.1.1.3.10.0	MIKROTIK-MIB	°C	MikroTik temperatura	mikrotik	f	1	2026-04-26 15:30:53.568071+00
-15	2	cpu_extreme	1.3.6.1.4.1.1916.1.32.1.2.0	EXTREME-SOFTWARE-MONITOR-MIB	%	Extreme CPU 5 sekund	extreme	f	1	2026-04-26 15:30:53.568071+00
+40	7	MikroTik TX Rate	1.3.6.1.4.1.14988.1.1.1.2.1.11.1	MIKROTIK-MIB	bps	WiFi TX rate	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+41	7	MikroTik CCQ	1.3.6.1.4.1.14988.1.1.1.2.1.10.1	MIKROTIK-MIB	%	WiFi CCQ connection quality	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+42	8	Cisco Temp Inlet	1.3.6.1.4.1.9.9.13.1.3.1.3	CISCO-ENVMON-MIB	°C	Cisco inlet temperature	cisco	f	1	2026-04-26 15:30:53.568071+00
+43	8	Extreme Temp	1.3.6.1.4.1.1916.1.1.1.8.0	EXTREME-SYSTEM-MIB	°C	Extreme temperature	extreme	f	1	2026-04-26 15:30:53.568071+00
+44	8	MikroTik Voltage	1.3.6.1.4.1.14988.1.1.3.8.0	MIKROTIK-MIB	V	MikroTik supply voltage	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+45	8	MikroTik Temperature	1.3.6.1.4.1.14988.1.1.3.10.0	MIKROTIK-MIB	°C	MikroTik temperature	mikrotik	f	1	2026-04-26 15:30:53.568071+00
+15	2	cpu_extreme	1.3.6.1.4.1.1916.1.32.1.2.0	EXTREME-SOFTWARE-MONITOR-MIB	%	Extreme CPU 5 seconds	extreme	f	1	2026-04-26 15:30:53.568071+00
 4	1	sysLocation	1.3.6.1.2.1.1.6.0	RFC1213-MIB		System location	generic	f	1	2026-04-26 15:30:53.568071+00
 3	1	system_name	1.3.6.1.2.1.1.5.0	RFC1213-MIB		System name	generic	f	1	2026-04-26 15:30:53.568071+00
 29	5	ifOutErrors	1.3.6.1.2.1.2.2.1.20	IF-MIB		Outbound errors	generic	f	1	2026-04-26 15:30:53.568071+00
@@ -110,32 +110,32 @@ COPY public.oid_templates (id, category_id, name, oid, mib, unit, description, v
 1944	9	snmp_in_bad_community_uses	1.3.6.1.2.1.11.5.0	\N		SNMP bad community uses	generic	f	1	2026-04-28 15:31:10.346571+00
 1966	9	snmpInTraps	1.3.6.1.2.1.11.29.0	\N		SNMP inbound traps	generic	f	1	2026-04-28 15:31:10.411917+00
 19	3	mem_cached	1.3.6.1.4.1.2021.4.15.0	UCD-SNMP-MIB	KB	RAM cached	linux	f	1	2026-04-26 15:30:53.568071+00
-3905	8	iLO Temp Table	1.3.6.1.4.1.232.6.2.6.8.1.4	CPQHLTH-MIB	°C	Vse temperature (tabela)	hpilo	t	1	2026-04-29 08:53:36.347831+00
-3906	8	iLO Temp Names	1.3.6.1.4.1.232.6.2.6.8.1.3	CPQHLTH-MIB		Imena senzorjev temp	hpilo	t	1	2026-04-29 08:53:36.347831+00
-3899	8	iLO Fan Status	1.3.6.1.4.1.232.6.2.6.7.1.9	CPQHLTH-MIB		Fan status tabela	hpilo	t	1	2026-04-29 08:53:36.347831+00
-3900	8	iLO Fan Speed	1.3.6.1.4.1.232.6.2.6.7.1.12	CPQHLTH-MIB	%	Fan hitrost %	hpilo	t	1	2026-04-29 08:53:36.347831+00
+3905	8	iLO Temp Table	1.3.6.1.4.1.232.6.2.6.8.1.4	CPQHLTH-MIB	°C	All temperatures (table)	hpilo	t	1	2026-04-29 08:53:36.347831+00
+3906	8	iLO Temp Names	1.3.6.1.4.1.232.6.2.6.8.1.3	CPQHLTH-MIB		Temp sensor names	hpilo	t	1	2026-04-29 08:53:36.347831+00
+3899	8	iLO Fan Status	1.3.6.1.4.1.232.6.2.6.7.1.9	CPQHLTH-MIB		Fan status table	hpilo	t	1	2026-04-29 08:53:36.347831+00
+3900	8	iLO Fan Speed	1.3.6.1.4.1.232.6.2.6.7.1.12	CPQHLTH-MIB	%	Fan speed %	hpilo	t	1	2026-04-29 08:53:36.347831+00
 3901	8	iLO PSU Status	1.3.6.1.4.1.232.6.2.9.3.1.4	CPQHLTH-MIB		Power supply status	hpilo	t	1	2026-04-29 08:53:36.347831+00
-3902	8	iLO PSU Capacity	1.3.6.1.4.1.232.6.2.9.3.1.7	CPQHLTH-MIB	W	PSU kapaciteta	hpilo	t	1	2026-04-29 08:53:36.347831+00
-3904	3	iLO Mem Total	1.3.6.1.4.1.232.6.2.14.4.0	CPQHLTH-MIB	MB	Skupni RAM	hpilo	f	1	2026-04-29 08:53:36.347831+00
+3902	8	iLO PSU Capacity	1.3.6.1.4.1.232.6.2.9.3.1.7	CPQHLTH-MIB	W	PSU capacity	hpilo	t	1	2026-04-29 08:53:36.347831+00
+3904	3	iLO Mem Total	1.3.6.1.4.1.232.6.2.14.4.0	CPQHLTH-MIB	MB	Total RAM	hpilo	f	1	2026-04-29 08:53:36.347831+00
 5740	\N	swap_total	1.3.6.1.4.1.2021.4.3.0	\N	KB	Swap total	linux	f	1	2026-05-14 19:49:42.754004+00
 5741	\N	swap_free	1.3.6.1.4.1.2021.4.4.0	\N	KB	Swap free	linux	f	1	2026-05-14 19:49:42.755843+00
 13206	6	disk_path	1.3.6.1.4.1.2021.9.1.2	\N		Disk path	linux	t	1	2026-05-20 19:28:54.794722+00
-5148	\N	VMware CPU Count	1.3.6.1.4.1.6876.1.1.0	\N		Število fizičnih CPU	vmware	f	1	2026-05-11 19:35:45.26696+00
-5149	\N	VMware CPU Speed MHz	1.3.6.1.4.1.6876.1.2.0	\N	MHz	Hitrost CPU v MHz	vmware	f	1	2026-05-11 19:35:45.26696+00
-5150	\N	VMware Memory MB	1.3.6.1.4.1.6876.1.4.0	\N	MB	Skupni RAM v MB	vmware	f	1	2026-05-11 19:35:45.26696+00
-5151	\N	VMware VM Count	1.3.6.1.4.1.6876.1.5.0	\N		Število VM-ov	vmware	f	1	2026-05-11 19:35:45.26696+00
-5152	\N	VMware Running VMs	1.3.6.1.4.1.6876.1.6.0	\N		Število delujočih VM-ov	vmware	f	1	2026-05-11 19:35:45.26696+00
-5153	\N	VMware Host CPU Cores	1.3.6.1.4.1.6876.3.1.1.0	\N		Število CPU jeder	vmware	f	1	2026-05-11 19:35:45.26696+00
-5154	\N	VMware Host RAM Total	1.3.6.1.4.1.6876.3.2.1.0	\N	MB	Skupni RAM	vmware	f	1	2026-05-11 19:35:45.26696+00
-5155	\N	VMware Host RAM Used	1.3.6.1.4.1.6876.3.2.2.0	\N	MB	Uporabljen RAM	vmware	f	1	2026-05-11 19:35:45.26696+00
-5156	\N	VMware Host RAM Free	1.3.6.1.4.1.6876.3.2.3.0	\N	MB	Prost RAM	vmware	f	1	2026-05-11 19:35:45.26696+00
-5157	\N	VMware VM Name	1.3.6.1.4.1.6876.2.1.1.2	\N		Ime VM-a	vmware	t	1	2026-05-11 19:35:45.26696+00
-5158	\N	VMware VM OS	1.3.6.1.4.1.6876.2.1.1.4	\N		OS VM-a	vmware	t	1	2026-05-11 19:35:45.26696+00
-5159	\N	VMware VM RAM MB	1.3.6.1.4.1.6876.2.1.1.5	\N	MB	RAM VM-a	vmware	t	1	2026-05-11 19:35:45.26696+00
-5160	\N	VMware VM Power State	1.3.6.1.4.1.6876.2.1.1.6	\N		Stanje napajanja	vmware	t	1	2026-05-11 19:35:45.26696+00
-5161	\N	VMware VM Status	1.3.6.1.4.1.6876.2.1.1.8	\N		Status VM-a	vmware	t	1	2026-05-11 19:35:45.26696+00
-5162	\N	VMware VM CPU Count	1.3.6.1.4.1.6876.2.1.1.9	\N		Število CPU	vmware	t	1	2026-05-11 19:35:45.26696+00
-5163	\N	VMware VM UUID	1.3.6.1.4.1.6876.2.1.1.10	\N		UUID VM-a	vmware	t	1	2026-05-11 19:35:45.26696+00
+5148	\N	VMware CPU Count	1.3.6.1.4.1.6876.1.1.0	\N		Number of physical CPUs	vmware	f	1	2026-05-11 19:35:45.26696+00
+5149	\N	VMware CPU Speed MHz	1.3.6.1.4.1.6876.1.2.0	\N	MHz	CPU speed in MHz	vmware	f	1	2026-05-11 19:35:45.26696+00
+5150	\N	VMware Memory MB	1.3.6.1.4.1.6876.1.4.0	\N	MB	Total RAM in MB	vmware	f	1	2026-05-11 19:35:45.26696+00
+5151	\N	VMware VM Count	1.3.6.1.4.1.6876.1.5.0	\N		Number of VMs	vmware	f	1	2026-05-11 19:35:45.26696+00
+5152	\N	VMware Running VMs	1.3.6.1.4.1.6876.1.6.0	\N		Number of running VMs	vmware	f	1	2026-05-11 19:35:45.26696+00
+5153	\N	VMware Host CPU Cores	1.3.6.1.4.1.6876.3.1.1.0	\N		Number of CPU cores	vmware	f	1	2026-05-11 19:35:45.26696+00
+5154	\N	VMware Host RAM Total	1.3.6.1.4.1.6876.3.2.1.0	\N	MB	Total RAM	vmware	f	1	2026-05-11 19:35:45.26696+00
+5155	\N	VMware Host RAM Used	1.3.6.1.4.1.6876.3.2.2.0	\N	MB	Used RAM	vmware	f	1	2026-05-11 19:35:45.26696+00
+5156	\N	VMware Host RAM Free	1.3.6.1.4.1.6876.3.2.3.0	\N	MB	Free RAM	vmware	f	1	2026-05-11 19:35:45.26696+00
+5157	\N	VMware VM Name	1.3.6.1.4.1.6876.2.1.1.2	\N		VM name	vmware	t	1	2026-05-11 19:35:45.26696+00
+5158	\N	VMware VM OS	1.3.6.1.4.1.6876.2.1.1.4	\N		VM OS	vmware	t	1	2026-05-11 19:35:45.26696+00
+5159	\N	VMware VM RAM MB	1.3.6.1.4.1.6876.2.1.1.5	\N	MB	VM RAM	vmware	t	1	2026-05-11 19:35:45.26696+00
+5160	\N	VMware VM Power State	1.3.6.1.4.1.6876.2.1.1.6	\N		Power state	vmware	t	1	2026-05-11 19:35:45.26696+00
+5161	\N	VMware VM Status	1.3.6.1.4.1.6876.2.1.1.8	\N		VM status	vmware	t	1	2026-05-11 19:35:45.26696+00
+5162	\N	VMware VM CPU Count	1.3.6.1.4.1.6876.2.1.1.9	\N		CPU count	vmware	t	1	2026-05-11 19:35:45.26696+00
+5163	\N	VMware VM UUID	1.3.6.1.4.1.6876.2.1.1.10	\N		VM UUID	vmware	t	1	2026-05-11 19:35:45.26696+00
 5171	\N	ifIndex	1.3.6.1.2.1.2.2.1.1	\N		Interface index	ubiquiti	t	1	2026-05-14 19:30:22.422058+00
 5177	\N	ifAdminStatus	1.3.6.1.2.1.2.2.1.7	\N		Interface admin status	ubiquiti	t	1	2026-05-14 19:30:22.436804+00
 5180	\N	ifInUcastPkts	1.3.6.1.2.1.2.2.1.11	\N		Interface inbound unicast packets	ubiquiti	t	1	2026-05-14 19:30:22.443102+00
@@ -179,7 +179,7 @@ COPY public.oid_templates (id, category_id, name, oid, mib, unit, description, v
 5886	\N	ubnt_wlstat_rx_bytes_5g	1.3.6.1.4.1.41112.1.6.1.2.1.15.2	\N	bytes		generic	f	1	2026-05-14 19:49:43.010591+00
 13208	6	disk_avail_kb	1.3.6.1.4.1.2021.9.1.7	\N	KB	Disk available KB	linux	t	1	2026-05-20 19:28:54.794722+00
 13209	6	disk_used_pct	1.3.6.1.4.1.2021.9.1.9	\N	%	Disk used %	linux	t	1	2026-05-20 19:28:54.794722+00
-13210	3	proc_count	1.3.6.1.2.1.25.1.6.0	\N		Število procesov	linux	f	1	2026-05-20 19:28:54.794722+00
+13210	3	proc_count	1.3.6.1.2.1.25.1.6.0	\N		Number of processes	linux	f	1	2026-05-20 19:28:54.794722+00
 2	1	sys_uptime	1.3.6.1.2.1.1.3.0	RFC1213-MIB	s	System uptime	generic	f	1	2026-04-26 15:30:53.568071+00
 7	2	cpu_user	1.3.6.1.4.1.2021.11.9.0	UCD-SNMP-MIB	%	CPU user %	linux	f	1	2026-04-26 15:30:53.568071+00
 8	2	cpu_system	1.3.6.1.4.1.2021.11.10.0	UCD-SNMP-MIB	%	CPU system %	linux	f	1	2026-04-26 15:30:53.568071+00
