@@ -1,3 +1,17 @@
+# =============================================================================
+# Net-SNMPMon — Network Monitoring System with AI Analysis
+# Copyright (C) 2026 Boris Krajnc s.p., Net-Prom
+# Website:  https://netsnmpmon.com
+# GitHub:   https://github.com/bkrajnc/Net-SNMP-Mon-with-AI
+# License:  GNU General Public License v3.0
+#           https://www.gnu.org/licenses/gpl-3.0.html
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+# =============================================================================
+
 """
 Net-SNMPMon — Syslog Server
 RFC 5424 + RFC 3164 parser
