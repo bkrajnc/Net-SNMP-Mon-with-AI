@@ -31,18 +31,18 @@
       <!-- ════════════════════════════════════════════════════════════════ -->
       <div v-if="currentStep === 0" class="step-content">
         <div class="info-card">
-          <h3>Kaj bo naredil discovery?</h3>
+          <h3>What will discovery do?</h3>
           <ul>
             <li>📡 Checked device reachability (SNMP ping)</li>
             <li>🏷️ Read basic description (sysDescr, sysObjectID)</li>
-            <li>📋 Poiskal vendor profil v bazi znanih naprav</li>
+            <li>📋 Looked up the vendor profile in the known-device database</li>
             <li>🧙 If profile is unknown — showed all found OIDs for manual selection</li>
           </ul>
         </div>
 
         <div class="device-info-grid">
           <div class="di-item">
-            <label>IP naslov</label>
+            <label>IP address</label>
             <value>{{ device?.ip_address }}</value>
           </div>
           <div class="di-item">
@@ -50,7 +50,7 @@
             <value>{{ device?.snmp_community || 'public' }}</value>
           </div>
           <div class="di-item">
-            <label>SNMP verzija</label>
+            <label>SNMP version</label>
             <value>{{ device?.snmp_version || '2c' }}</value>
           </div>
           <div class="di-item">
@@ -62,7 +62,7 @@
         <div class="step-actions">
           <button class="btn-secondary" @click="$emit('close')">Cancel</button>
           <button class="btn-primary" @click="startDiscovery">
-            🚀 Začni discovery
+            🚀 Start discovery
           </button>
         </div>
       </div>
@@ -77,7 +77,7 @@
           <div class="radar-ring delay2"></div>
           <div class="radar-icon">📡</div>
         </div>
-        <h3 class="mt-4">Discovery v teku...</h3>
+        <h3 class="mt-4">Discovery in progress...</h3>
         <p class="text-muted">{{ discoveryMessage }}</p>
         <div class="progress-bar">
           <div class="progress-fill" :style="{ width: progressPct + '%' }"></div>
@@ -92,14 +92,14 @@
         <div class="success-banner">
           <span class="success-icon">✅</span>
           <div>
-            <h3>Vendor profil najden!</h3>
-            <p>OID-ji so bili avtomatsko dodani.</p>
+            <h3>Vendor profile found!</h3>
+            <p>OIDs were added automatically.</p>
           </div>
         </div>
 
         <div class="profile-info">
           <div class="pi-row">
-            <span class="pi-label">Profil</span>
+            <span class="pi-label">Profile</span>
             <span class="pi-val tag tag-blue">{{ discoveryResult.profile_name }}</span>
           </div>
           <div class="pi-row">
@@ -111,7 +111,7 @@
             <span class="pi-val">{{ discoveryResult.profile?.model }}</span>
           </div>
           <div class="pi-row">
-            <span class="pi-label">OID-ji dodani</span>
+            <span class="pi-label">OIDs added</span>
             <span class="pi-val tag tag-green">{{ discoveryResult.oids_inserted }}</span>
           </div>
         </div>
@@ -128,7 +128,7 @@
 
         <div class="step-actions">
           <button class="btn-primary" @click="finish">
-            ✓ Končaj
+            ✓ Finish
           </button>
         </div>
       </div>
@@ -162,10 +162,10 @@
           </div>
 
           <div class="oid-stats">
-            <span>Skupaj: <b>{{ filteredOids.length }}</b></span>
-            <span>Izbrano: <b class="text-accent">{{ selectedCount }}</b></span>
+            <span>Total: <b>{{ filteredOids.length }}</b></span>
+            <span>Selected: <b class="text-accent">{{ selectedCount }}</b></span>
             <button class="btn-xs" @click="selectAll">All</button>
-            <button class="btn-xs" @click="deselectAll">Nič</button>
+            <button class="btn-xs" @click="deselectAll">None</button>
           </div>
         </div>
 
@@ -177,7 +177,7 @@
                 <th style="width:40px">✓</th>
                 <th>OID</th>
                 <th>Value</th>
-                <th>Kategorija</th>
+                <th>Category</th>
                 <th>Label</th>
                 <th>Unit</th>
               </tr>
@@ -253,13 +253,13 @@
         </div>
 
         <div class="step-actions">
-          <button class="btn-secondary" @click="currentStep = 0">← Nazaj</button>
+          <button class="btn-secondary" @click="currentStep = 0">← Back</button>
           <button
             class="btn-primary"
             :disabled="selectedCount === 0 || applying"
             @click="applyWizard"
           >
-            <span v-if="applying">⏳ Shranjujem...</span>
+            <span v-if="applying">⏳ Saving...</span>
             <span v-else>💾 Save {{ selectedCount }} OIDs</span>
           </button>
         </div>
@@ -275,15 +275,15 @@
             <h3>Device unreachable</h3>
             <p>No SNMP response received. Check:</p>
             <ul>
-              <li>IP naslov: <b>{{ device?.ip_address }}</b></li>
+              <li>IP address: <b>{{ device?.ip_address }}</b></li>
               <li>Community: <b>{{ device?.snmp_community }}</b></li>
-              <li>Ali je SNMP agent zagnan?</li>
-              <li>Ali firewall blokira UDP/161?</li>
+              <li>Is the SNMP agent running?</li>
+              <li>Is a firewall blocking UDP/161?</li>
             </ul>
           </div>
         </div>
         <div class="step-actions">
-          <button class="btn-secondary" @click="currentStep = 0">← Poskusi znova</button>
+          <button class="btn-secondary" @click="currentStep = 0">← Try again</button>
           <button class="btn-primary" @click="$emit('close')">Close</button>
         </div>
       </div>
@@ -293,17 +293,17 @@
       <!-- ════════════════════════════════════════════════════════════════ -->
       <div v-if="currentStep === 3" class="step-content center">
         <div class="finish-animation">🎉</div>
-        <h3>Discovery zaključen!</h3>
+        <h3>Discovery complete!</h3>
         <p class="text-muted">
           <b>{{ applyResult?.oids_inserted || discoveryResult?.oids_inserted }}</b>
-          OID-jev je aktivnih za to napravo.
+          OIDs are active for this device.
         </p>
         <p v-if="applyResult?.profile_saved" class="text-muted">
-          Profil shranjen kot: <b>{{ applyResult.profile_saved }}</b>
+          Profile saved as: <b>{{ applyResult.profile_saved }}</b>
         </p>
         <div class="step-actions">
           <button class="btn-primary" @click="finish">
-            ✓ Na dashboard
+            ✓ Go to dashboard
           </button>
         </div>
       </div>
@@ -334,10 +334,10 @@ const perPage = 50
 const applying = ref(false)
 const saveAsProfile = ref(false)
 const profileName = ref('')
-const discoveryMessage = ref('Vzpostavljam SNMP sejo...')
+const discoveryMessage = ref('Establishing SNMP session...')
 const progressPct = ref(0)
 
-const steps = ['Začetek', 'Discovery', 'Konfiguracija', 'Zaključek']
+const steps = ['Start', 'Discovery', 'Configuration', 'Finish']
 
 // ── Computed ──────────────────────────────────────────────────────────────────
 const allOids = computed(() => discoveryResult.value?.discovery_oids || [])
@@ -378,7 +378,7 @@ watch([oidSearch, activeCategory], () => { page.value = 1 })
 
 async function startDiscovery() {
   currentStep.value = 1
-  discoveryMessage.value = 'Vzpostavljam SNMP sejo...'
+  discoveryMessage.value = 'Establishing SNMP session...'
   progressPct.value = 10
 
   // Simuliraj progress med čakanjem na odgovor
@@ -416,11 +416,11 @@ async function startDiscovery() {
 }
 
 function updateDiscoveryMessage(pct) {
-  if (pct < 20) discoveryMessage.value = 'Vzpostavljam SNMP sejo...'
-  else if (pct < 40) discoveryMessage.value = 'Berem sysDescr in sysObjectID...'
-  else if (pct < 60) discoveryMessage.value = 'Iščem vendor profil...'
-  else if (pct < 80) discoveryMessage.value = 'Izvajam SNMP walk...'
-  else discoveryMessage.value = 'Obdelavam rezultate...'
+  if (pct < 20) discoveryMessage.value = 'Establishing SNMP session...'
+  else if (pct < 40) discoveryMessage.value = 'Reading sysDescr and sysObjectID...'
+  else if (pct < 60) discoveryMessage.value = 'Looking up vendor profile...'
+  else if (pct < 80) discoveryMessage.value = 'Performing SNMP walk...'
+  else discoveryMessage.value = 'Processing results...'
 }
 
 function toggleOid(oid) {

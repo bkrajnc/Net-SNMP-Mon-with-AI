@@ -9,7 +9,7 @@
       <div v-for="r in rules" :key="r.id" class="rule-card" :class="{disabled: !r.enabled}">
         <div class="rule-header">
           <div class="rule-title">
-            <span class="rule-toggle" @click="toggleRule(r)" :title="r.enabled ? 'Klikni za izklop' : 'Klikni za vklop'">
+            <span class="rule-toggle" @click="toggleRule(r)" :title="r.enabled ? 'Click to disable' : 'Click to enable'">
               {{ r.enabled ? '🟢' : '⚫' }}
             </span>
             <span class="rule-name">{{ r.name }}</span>
@@ -54,7 +54,7 @@
 
         <div class="form-group">
           <label>Rule name *</label>
-          <input v-model="form.name" placeholder="npr. Kritične napake USG" />
+          <input v-model="form.name" placeholder="e.g. Critical USG errors" />
         </div>
         <div class="form-group">
           <label>Description</label>
@@ -90,7 +90,7 @@
             </div>
             <div class="form-group">
               <label>Pattern (optional)</label>
-              <input v-model="form.match_pattern" placeholder="npr. WAN down, link up..." />
+              <input v-model="form.match_pattern" placeholder="e.g. WAN down, link up..." />
             </div>
           </div>
         </div>
@@ -123,7 +123,7 @@
             </div>
             <div class="form-group">
               <label>App name (process)</label>
-              <input v-model="form.app_name" placeholder="npr. kernel, sshd..." />
+              <input v-model="form.app_name" placeholder="e.g. kernel, sshd..." />
             </div>
           </div>
           <div class="form-row">
@@ -137,7 +137,7 @@
             </div>
             <div class="form-group">
               <label>Pattern</label>
-              <input v-model="form.match_pattern" placeholder="npr. WAN|link down" />
+              <input v-model="form.match_pattern" placeholder="e.g. WAN|link down" />
             </div>
           </div>
           <div class="form-row">
@@ -188,7 +188,7 @@
         <h2>🧪 Test pravila: {{ testRule?.name }}</h2>
         <div class="form-group">
           <label>Test message</label>
-          <input v-model="testMsg" placeholder="npr. WAN interface down" />
+          <input v-model="testMsg" placeholder="e.g. WAN interface down" />
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -199,7 +199,7 @@
           </div>
           <div class="form-group">
             <label>App name</label>
-            <input v-model="testApp" placeholder="npr. kernel" />
+            <input v-model="testApp" placeholder="e.g. kernel" />
           </div>
         </div>
         <div v-if="testResult" class="test-result" :class="testResult.match ? 'match' : 'nomatch'">
