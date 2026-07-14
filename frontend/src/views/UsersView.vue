@@ -171,7 +171,7 @@
 
           <div class="modal-footer">
             <button class="btn btn-secondary" @click="closeModal" :disabled="saving">
-              Prekliči
+              Cancel
             </button>
             <button class="btn btn-primary" @click="saveUser" :disabled="saving">
               <i v-if="saving" class="ti ti-loader-2 spin"></i>
@@ -205,7 +205,7 @@
             <button class="btn btn-danger" @click="deleteUser" :disabled="saving">
               <i v-if="saving" class="ti ti-loader-2 spin"></i>
               <i v-else class="ti ti-trash"></i>
-              Izbriši
+              Delete
             </button>
           </div>
         </div>

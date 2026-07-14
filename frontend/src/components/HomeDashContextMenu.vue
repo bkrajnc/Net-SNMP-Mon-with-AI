@@ -49,7 +49,7 @@ const addToHome = () => {
   // Tudi CustomEvent če je Dashboard aktiven
   window.dispatchEvent(new CustomEvent('home-dashboard-add', { detail: props.widget }))
   emit('added', props.widget)
-  alert('✅ Dodano v čakalno vrsto!\nPojdi na Home → Uredi dashboard.')
+  alert('✅ Added to queue!\nGo to Home → Edit dashboard.')
   close()
 }
 

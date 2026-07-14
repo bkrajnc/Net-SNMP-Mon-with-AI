@@ -136,7 +136,7 @@
             </select>
           </div>
           <div class="field-row">
-            <label class="field-lbl">Tip naprave</label>
+            <label class="field-lbl">Device type</label>
             <select v-model="form.device_type" class="field-inp">
               <option value="">— select —</option>
               <option value="switch">Switch (L2)</option>
@@ -406,7 +406,7 @@ async function runAiAnalysis() {
     const r = await axios.post(`/api/ai/analyze/${props.deviceId}`)
     aiResult.value = r.data
   } catch(e) {
-    aiResult.value = { summary: '❌ AI analiza ni uspela: ' + (e.response?.data?.detail || e.message) }
+    aiResult.value = { summary: '❌ AI analysis failed: ' + (e.response?.data?.detail || e.message) }
   } finally {
     aiLoading.value = false
   }

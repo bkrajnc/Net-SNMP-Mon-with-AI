@@ -215,7 +215,7 @@
             <input v-model="ruleForm.source_ip" placeholder="192.168.100.1" />
           </div>
           <div class="form-group">
-            <label>SNMP Naprava (opcijsko)</label>
+            <label>SNMP Device (optional)</label>
             <select v-model="ruleForm.device_id">
               <option :value="null">— not linked to device —</option>
               <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>

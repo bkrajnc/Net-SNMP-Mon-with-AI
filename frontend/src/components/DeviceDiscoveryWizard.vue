@@ -33,10 +33,10 @@
         <div class="info-card">
           <h3>Kaj bo naredil discovery?</h3>
           <ul>
-            <li>📡 Preveril dosegljivost naprave (SNMP ping)</li>
-            <li>🏷️ Prebral osnoven opis (sysDescr, sysObjectID)</li>
+            <li>📡 Checked device reachability (SNMP ping)</li>
+            <li>🏷️ Read basic description (sysDescr, sysObjectID)</li>
             <li>📋 Poiskal vendor profil v bazi znanih naprav</li>
-            <li>🧙 Če profil ni znan — prikazal vse najdene OID-je za ročni izbor</li>
+            <li>🧙 If profile is unknown — showed all found OIDs for manual selection</li>
           </ul>
         </div>
 
@@ -117,7 +117,7 @@
         </div>
 
         <div class="vendor-info-block" v-if="discoveryResult.vendor_info">
-          <h4>SNMP podatki naprave</h4>
+          <h4>SNMP device data</h4>
           <table class="vi-table">
             <tr v-for="(val, key) in discoveryResult.vendor_info" :key="key">
               <td class="vi-key">{{ key }}</td>
@@ -139,14 +139,14 @@
       <div v-if="currentStep === 2 && discoveryResult?.status === 'wizard_needed'" class="step-content">
         <div class="wizard-info-banner">
           <span>⚠️</span>
-          <p>Vendor profil ni bil najden. Izberi OID-je ki jih želiš monitorirati:</p>
+          <p>Vendor profile not found. Select the OIDs you want to monitor:</p>
         </div>
 
         <!-- Toolbar -->
         <div class="oid-toolbar">
           <input
             v-model="oidSearch"
-            placeholder="🔍 Išči OID ali vrednost..."
+            placeholder="🔍 Search OID or value..."
             class="oid-search"
           />
 
@@ -164,7 +164,7 @@
           <div class="oid-stats">
             <span>Skupaj: <b>{{ filteredOids.length }}</b></span>
             <span>Izbrano: <b class="text-accent">{{ selectedCount }}</b></span>
-            <button class="btn-xs" @click="selectAll">Vse</button>
+            <button class="btn-xs" @click="selectAll">All</button>
             <button class="btn-xs" @click="deselectAll">Nič</button>
           </div>
         </div>
@@ -176,7 +176,7 @@
               <tr>
                 <th style="width:40px">✓</th>
                 <th>OID</th>
-                <th>Vrednost</th>
+                <th>Value</th>
                 <th>Kategorija</th>
                 <th>Label</th>
                 <th>Unit</th>
@@ -210,7 +210,7 @@
                   <input
                     v-if="oid.selected"
                     v-model="oid.label"
-                    placeholder="Ime OID-ja..."
+                    placeholder="OID name..."
                     class="label-input"
                     @click.stop
                   />
@@ -247,7 +247,7 @@
           <input
             v-if="saveAsProfile"
             v-model="profileName"
-            placeholder="Ime profila (npr. my_switch_v2)"
+            placeholder="Profile name (e.g. my_switch_v2)"
             class="profile-name-input"
           />
         </div>
@@ -272,8 +272,8 @@
         <div class="error-banner">
           <span class="error-icon">❌</span>
           <div>
-            <h3>Naprava nedosegljiva</h3>
-            <p>SNMP odgovor ni bil prejet. Preveri:</p>
+            <h3>Device unreachable</h3>
+            <p>No SNMP response received. Check:</p>
             <ul>
               <li>IP naslov: <b>{{ device?.ip_address }}</b></li>
               <li>Community: <b>{{ device?.snmp_community }}</b></li>

@@ -200,7 +200,7 @@ const scanTypes = [
   { value:'single', label:'Single IP' },
   { value:'cidr',   label:'IP network (CIDR)' },
   { value:'range',  label:'IP range' },
-  { value:'list',   label:'Seznam IP-jev' },
+  { value:'list',   label:'IP list' },
 ]
 
 const form        = ref({ scan_type:'single', ip:'', credential_id:'', snmp_version:'' })

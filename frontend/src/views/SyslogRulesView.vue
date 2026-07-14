@@ -74,7 +74,7 @@
             <div class="form-group">
               <label>Severity (max)</label>
               <select v-model="form.severity_max">
-                <option :value="null">— vse —</option>
+                <option :value="null">— all —</option>
                 <option v-for="(n,i) in SEV_NAMES" :key="i" :value="i">{{ i }} – {{ n }}</option>
               </select>
             </div>
@@ -108,7 +108,7 @@
             <div class="form-group">
               <label>Severity max</label>
               <select v-model="form.severity_max">
-                <option :value="null">— vse —</option>
+                <option :value="null">— all —</option>
                 <option v-for="(n,i) in SEV_NAMES" :key="i" :value="i">{{ i }} – {{ n }}</option>
               </select>
             </div>
@@ -117,7 +117,7 @@
             <div class="form-group">
               <label>Facility</label>
               <select v-model="form.facility">
-                <option :value="null">— vse —</option>
+                <option :value="null">— all —</option>
                 <option v-for="(n,i) in FAC_NAMES" :key="i" :value="i">{{ i }} – {{ n }}</option>
               </select>
             </div>

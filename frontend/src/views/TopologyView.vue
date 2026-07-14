@@ -95,7 +95,7 @@
       <!-- EDGE STATS PANEL -->
       <div class="edge-panel" v-if="edgeStats">
         <div class="edge-header">
-          <span class="edge-title">🔗 Povezava</span>
+          <span class="edge-title">🔗 Connection</span>
           <span :class="edgeStats.link_up ? 'st-up' : 'st-down'">
             {{ edgeStats.link_up ? '● UP' : '○ DOWN' }}
           </span>

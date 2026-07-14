@@ -12,7 +12,7 @@
 
       <!-- Korak 1: Povezava -->
       <div v-if="step===1" class="wizard-body">
-        <h2>1. Podatki naprave</h2>
+        <h2>1. Device data</h2>
         <p class="hint">Enter SNMP data for the device you want to scan</p>
         <div class="form-group">
           <label>IP address *</label>
@@ -67,7 +67,7 @@
         <div class="oid-select-header">
           <h3>Recommended OIDs for monitoring</h3>
           <div class="select-actions">
-            <button class="btn-sm" @click="selectAll">Vse</button>
+            <button class="btn-sm" @click="selectAll">All</button>
             <button class="btn-sm" @click="selectNone">Nič</button>
           </div>
         </div>
@@ -100,7 +100,7 @@
         <h2>4. Save template</h2>
         <div class="form-group">
           <label>Template name *</label>
-          <input v-model="tmpl.name" :placeholder="aiResult?.device_name || 'Ime templatea'" />
+          <input v-model="tmpl.name" :placeholder="aiResult?.device_name || 'Template name'" />
         </div>
         <div class="form-group">
           <label>Description</label>
