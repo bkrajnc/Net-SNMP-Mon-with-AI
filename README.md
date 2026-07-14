@@ -24,7 +24,7 @@ Network monitoring system — SNMP polling, Syslog server, REST API, AI-assisted
 
 Net-SNMPMon is free and open-source software, released under the **GPL-3.0** license. It's developed and maintained independently — if it's useful to you, consider supporting its continued development.
 
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/bkrajnc)
+[![Buy me a beer 🍺](https://img.shields.io/badge/Buy%20me%20a%20beer%20🍺-support-yellow?logo=paypal&logoColor=white)](https://paypal.me/claudetokentracker)
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-sponsor-ea4aaa?logo=github-sponsors&logoColor=white)](https://github.com/sponsors/bkrajnc)
 
 ### Professional Support
