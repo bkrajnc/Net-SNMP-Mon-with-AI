@@ -2310,6 +2310,96 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
+# ── LICENSE ───────────────────────────────────────────────────────────────────
+import time as _time
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+LICENSE_ACTIVATE_URL = "https://netsnmpmon.com/api/index.php?action=activate"
+LICENSE_CACHE_TTL = 60  # seconds
+LICENSE_EXEMPT_PATHS = ("/api/license/", "/api/auth/login", "/api/health")
+
+_license_cache = {"status": "unlicensed", "checked_at": 0.0}
+
+async def _fetch_license_status(force: bool = False) -> str:
+    """Cached license_status lookup, refreshed from the DB at most once per LICENSE_CACHE_TTL."""
+    now = _time.monotonic()
+    if not force and (now - _license_cache["checked_at"]) < LICENSE_CACHE_TTL:
+        return _license_cache["status"]
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT value FROM system_settings WHERE key='license_status'")
+    _license_cache["status"] = row["value"] if row else "unlicensed"
+    _license_cache["checked_at"] = now
+    return _license_cache["status"]
+
+@app.middleware("http")
+async def license_check_middleware(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and not any(path == p or path.startswith(p) for p in LICENSE_EXEMPT_PATHS):
+        status_ = await _fetch_license_status()
+        if status_ != "active":
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "No valid license. Please activate at /api/license/activate"},
+            )
+    return await call_next(request)
+
+@app.get("/api/license/status")
+async def license_status():
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT key, value FROM system_settings WHERE key = ANY($1)",
+            ["license_status", "license_key", "license_name", "license_email"],
+        )
+    data = {r["key"]: r["value"] for r in rows}
+    return {
+        "status": data.get("license_status", "unlicensed"),
+        "key": data.get("license_key"),
+        "name": data.get("license_name"),
+        "email": data.get("license_email"),
+    }
+
+@app.post("/api/license/activate")
+async def activate_license(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access only")
+
+    license_key = (data.get("license_key") or "").strip()
+    if not license_key:
+        raise HTTPException(status_code=400, detail="license_key is required")
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(LICENSE_ACTIVATE_URL, json={
+                "license_key": license_key,
+            })
+        result = resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not reach license server: {e}")
+
+    valid = bool(result.get("valid"))
+    message = result.get("message") or result.get("error") or ""
+
+    if valid:
+        license_name = result.get("name") or result.get("license_name") or ""
+        license_email = result.get("email") or result.get("license_email") or ""
+        async with pool.acquire() as conn:
+            for key, value in (
+                ("license_key", license_key),
+                ("license_status", "active"),
+                ("license_name", license_name),
+                ("license_email", license_email),
+            ):
+                await conn.execute("""
+                    INSERT INTO system_settings (key, value, updated_at)
+                    VALUES ($1, $2, NOW())
+                    ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()
+                """, key, value)
+        _license_cache["status"] = "active"
+        _license_cache["checked_at"] = _time.monotonic()
+
+    return {"valid": valid, "message": message}
+
 @app.post("/api/devices/{device_id}/generate-vendor-profile")
 async def generate_vendor_profile(device_id: int, current_user: dict = Depends(get_current_user)):
     """Generate vendor profile JSON from active device OIDs and save to custom/."""
