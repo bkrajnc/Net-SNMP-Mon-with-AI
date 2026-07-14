@@ -7,6 +7,29 @@
       </div>
     </div>
 
+    <!-- ══ 0. LICENSE ══ -->
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-icon">🔑</span>
+        <span class="card-title">License</span>
+        <span v-if="license" class="badge" :class="license.status === 'active' ? 'badge-ok' : 'badge-crit'">
+          {{ license.status === 'active' ? '✓ Active' : '⚠ Unlicensed' }}
+        </span>
+        <button class="btn-license" @click="showLicenseModal = true">🔑 Change License</button>
+      </div>
+      <div v-if="license" class="info-grid">
+        <div class="info-stat">
+          <div class="is-label">License key</div>
+          <div class="is-value mono">{{ maskLicenseKey(license.key) || '—' }}</div>
+        </div>
+        <div class="info-stat">
+          <div class="is-label">Licensed to</div>
+          <div class="is-value">{{ license.name || '—' }}</div>
+          <div class="dim" v-if="license.email" style="margin-top:2px">{{ license.email }}</div>
+        </div>
+      </div>
+    </div>
+
     <!-- ══ 1. SYSTEM INFO ══ -->
     <div class="card">
       <div class="card-hdr">
@@ -273,13 +296,20 @@
     <transition name="toast-fade">
       <div v-if="toast.show" class="action-toast" :class="'toast-'+toast.type">{{ toast.message }}</div>
     </transition>
+
+    <LicenseModal v-if="showLicenseModal" :token="authToken" closable
+                  @licensed="onLicenseChanged" @close="showLicenseModal = false" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
+import LicenseModal from '../components/LicenseModal.vue'
 
+const license = ref(null)
+const showLicenseModal = ref(false)
+const authToken = ref(localStorage.getItem('token') || '')
 const info = ref(null)
 const loadingInfo = ref(false)
 const settings = ref({ syslog_retention_days:'90', metrics_retention_days:'365', alerts_retention_days:'180', notify_log_retention_days:'90', log_compress_days:'30' })
@@ -326,6 +356,23 @@ const expiresIn = computed(() => {
 
 function toggleBackup(key) {
   backupSelected.value[key] = !backupSelected.value[key]
+}
+
+async function loadLicense() {
+  try { const r = await axios.get('/api/license/status'); license.value = r.data }
+  catch {}
+}
+
+function maskLicenseKey(key) {
+  if (!key) return ''
+  const parts = key.split('-')
+  if (parts.length <= 3) return key
+  return parts.map((p, i) => (i === 0 || i === 1 || i === parts.length - 1) ? p : '*'.repeat(p.length)).join('-')
+}
+
+function onLicenseChanged() {
+  showLicenseModal.value = false
+  loadLicense()
 }
 
 async function loadInfo() {
@@ -501,7 +548,7 @@ async function testAiToken() {
   }
 }
 
-onMounted(() => { loadInfo(); loadSettings(); loadBackupSizes(); loadAiTokenStatus() })
+onMounted(() => { loadLicense(); loadInfo(); loadSettings(); loadBackupSizes(); loadAiTokenStatus() })
 onUnmounted(() => stopPolling())
 </script>
 
@@ -598,6 +645,8 @@ onUnmounted(() => stopPolling())
 .btn-danger:hover:not(:disabled) { background:var(--red); color:#fff; }
 .btn-vacuum { background:#1a2a3a; border:1px solid var(--accent); color:var(--accent); padding:9px 22px; border-radius:7px; cursor:pointer; font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; }
 .btn-vacuum:hover:not(:disabled) { background:var(--accent); color:#000; }
+.btn-license { background:#1a2a3a; border:1px solid var(--accent); color:var(--accent); padding:6px 16px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:600; margin-left:auto; }
+.btn-license:hover { background:var(--accent); color:#000; }
 .btn-backup { background:var(--green-bg); border:1px solid var(--green); color:var(--green); padding:9px 22px; border-radius:7px; cursor:pointer; font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; }
 .btn-backup:hover:not(:disabled) { background:var(--green); color:#000; }
 .btn-backup-start { background:#1a3a1a; border:1px solid #4caf50; color:#4caf50; padding:9px 22px; border-radius:7px; cursor:pointer; font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; }

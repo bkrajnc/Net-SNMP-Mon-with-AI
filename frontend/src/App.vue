@@ -117,6 +117,8 @@
     <main class="main-content">
       <router-view />
     </main>
+
+    <LicenseModal v-if="showLicenseModal" :token="authToken" @licensed="showLicenseModal = false" />
   </div>
 </template>
 
@@ -124,6 +126,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import axios from 'axios'
+import LicenseModal from './components/LicenseModal.vue'
 
 const router = useRouter()
 const route  = useRoute()
@@ -133,6 +136,8 @@ const theme        = ref(localStorage.getItem('theme') || 'dark')
 const alertCount   = ref(0)
 const currentUser  = ref(null)
 const showForbidden = ref(false)
+const showLicenseModal = ref(false)
+const authToken = ref(localStorage.getItem('token') || '')
 
 // --- Login page check ---
 const isLoginPage = computed(() => route.path === '/login')
@@ -189,6 +194,14 @@ async function fetchMe() {
   }
 }
 
+// --- License check ---
+async function checkLicense() {
+  try {
+    const r = await axios.get('/api/license/status')
+    showLicenseModal.value = r.data.status !== 'active'
+  } catch { /* tiho */ }
+}
+
 // --- Logout ---
 function doLogout() {
   localStorage.removeItem('token')
@@ -202,6 +215,7 @@ onMounted(() => {
   if (localStorage.getItem('token')) {
     fetchMe()
     fetchAlertCount()
+    checkLicense()
     setInterval(fetchAlertCount, 60000)
   }
 })

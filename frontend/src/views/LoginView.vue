@@ -40,6 +40,8 @@
 
       <div class="login-footer">Net-SNMPMon · Network Monitoring System</div>
     </div>
+
+    <LicenseModal v-if="showLicenseModal" :token="authToken" @licensed="onLicensed" />
   </div>
 </template>
 
@@ -47,6 +49,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
+import LicenseModal from '../components/LicenseModal.vue'
 
 const router = useRouter()
 const username = ref('')
@@ -54,6 +57,8 @@ const password = ref('')
 const error = ref('')
 const loading = ref(false)
 const showPwd = ref(false)
+const showLicenseModal = ref(false)
+const authToken = ref('')
 
 const doLogin = async () => {
   error.value = ''
@@ -68,12 +73,27 @@ const doLogin = async () => {
     localStorage.setItem('username', r.data.username)
     localStorage.setItem('full_name', r.data.full_name || '')
     axios.defaults.headers.common['Authorization'] = `Bearer ${r.data.access_token}`
+    authToken.value = r.data.access_token
+
+    if (r.data.role === 'admin') {
+      const lic = await axios.get('/api/license/status')
+      if (lic.data.status !== 'active') {
+        showLicenseModal.value = true
+        loading.value = false
+        return
+      }
+    }
     router.push('/')
   } catch(e) {
     error.value = e.response?.data?.detail || 'Login error'
   } finally {
     loading.value = false
   }
+}
+
+function onLicensed() {
+  showLicenseModal.value = false
+  router.push('/')
 }
 </script>
 

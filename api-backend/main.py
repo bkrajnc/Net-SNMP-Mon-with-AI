@@ -23,6 +23,7 @@ import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from migrations import run_migrations
 
 DB_CONFIG = {
     "host":     os.getenv("DB_HOST", "172.20.0.2"),
@@ -49,6 +50,8 @@ async def create_pool_with_retry():
 async def lifespan(app: FastAPI):
     global pool
     pool = await create_pool_with_retry()
+    await run_migrations(pool)
+    await _check_license_remote()
     yield
     await pool.close()
 
@@ -2330,7 +2333,9 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 LICENSE_ACTIVATE_URL = "https://netsnmpmon.com/api/index.php?action=activate"
+LICENSE_CHECK_URL = "https://netsnmpmon.com/api/index.php?action=check"
 LICENSE_CACHE_TTL = 60  # seconds
+LICENSE_GRACE_PERIOD_DAYS = 30
 LICENSE_EXEMPT_PATHS = ("/api/license/", "/api/auth/login", "/api/health")
 
 _license_cache = {"status": "unlicensed", "checked_at": 0.0}
@@ -2403,6 +2408,7 @@ async def activate_license(data: dict, current_user: dict = Depends(get_current_
                 ("license_status", "active"),
                 ("license_name", license_name),
                 ("license_email", license_email),
+                ("license_last_check", ""),
             ):
                 await conn.execute("""
                     INSERT INTO system_settings (key, value, updated_at)
@@ -2413,6 +2419,71 @@ async def activate_license(data: dict, current_user: dict = Depends(get_current_
         _license_cache["checked_at"] = _time.monotonic()
 
     return {"valid": valid, "message": message}
+
+async def _set_license_status(new_status: str):
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO system_settings (key, value, updated_at)
+            VALUES ('license_status', $1, NOW())
+            ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=NOW()
+        """, new_status)
+    _license_cache["status"] = new_status
+    _license_cache["checked_at"] = _time.monotonic()
+
+async def _set_license_last_check(timestamp: datetime):
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO system_settings (key, value, updated_at)
+            VALUES ('license_last_check', $1, NOW())
+            ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=NOW()
+        """, timestamp.isoformat())
+
+async def _handle_license_check_failure():
+    """Remote check failed (network error/timeout): fall back to the last successful validation."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT value FROM system_settings WHERE key='license_last_check'")
+
+    last_check = None
+    if row and row["value"]:
+        try:
+            last_check = datetime.fromisoformat(row["value"])
+        except ValueError:
+            last_check = None
+
+    if last_check is not None:
+        days_since = (datetime.utcnow() - last_check).total_seconds() / 86400
+        if days_since < LICENSE_GRACE_PERIOD_DAYS:
+            print(f"License check: NETWORK ERROR - using cached status (last verified {days_since:.1f} days ago)")
+            return
+
+    print("License check: NETWORK ERROR - grace period expired (>30 days), requiring re-activation")
+    await _set_license_status("unlicensed")
+
+async def _check_license_remote():
+    """Re-validate the stored license_key against the remote license server on startup."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT value FROM system_settings WHERE key='license_key'")
+    license_key = row["value"] if row else None
+    if not license_key:
+        print("License check: no license_key configured")
+        return
+
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.post(LICENSE_CHECK_URL, json={"license_key": license_key})
+        result = resp.json()
+        valid = bool(result.get("valid"))
+    except Exception:
+        await _handle_license_check_failure()
+        return
+
+    if valid:
+        print("License check: VALID")
+        await _set_license_status("active")
+        await _set_license_last_check(datetime.utcnow())
+    else:
+        print("License check: INVALID - license revoked on remote server")
+        await _set_license_status("unlicensed")
 
 @app.post("/api/devices/{device_id}/generate-vendor-profile")
 async def generate_vendor_profile(device_id: int, current_user: dict = Depends(get_current_user)):
