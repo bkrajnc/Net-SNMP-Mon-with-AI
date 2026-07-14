@@ -20,7 +20,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 import asyncpg
 import httpx
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from migrations import run_migrations
@@ -333,7 +333,11 @@ async def proxy_notify_log(limit: int = 50):
 
 # ── METRICS ───────────────────────────────────────────────────────────────────
 @app.get("/api/metrics/{device_id}")
-async def get_metrics(device_id: int, metric: str = "cpu_util", hours: int = 24):
+async def get_metrics(
+    device_id: int, metric: str = "cpu_util", hours: int = 24,
+    date_from: str | None = Query(None, alias="from"),
+    date_to: str | None = Query(None, alias="to"),
+):
     # Try all name variants (original, _bps, lowercase with underscores)
     def name_variants(m):
         snake = m.lower().replace(" ", "_")
@@ -346,12 +350,23 @@ async def get_metrics(device_id: int, metric: str = "cpu_util", hours: int = 24)
         return list(dict.fromkeys(variants))  # deduplicate
     async with pool.acquire() as conn:
         for name in name_variants(metric):
-            rows = await conn.fetch(
-                """SELECT time, metric_value FROM snmp_metrics
-                   WHERE device_id=$1 AND metric_name=$2 AND time > NOW()-($3||' hours')::interval
-                   ORDER BY time DESC LIMIT 1000""",
-                device_id, name, str(hours)
-            )
+            if date_from and date_to:
+                from_dt = datetime.fromisoformat(date_from.replace("Z", "+00:00"))
+                to_dt = datetime.fromisoformat(date_to.replace("Z", "+00:00"))
+                rows = await conn.fetch(
+                    """SELECT time, metric_value FROM snmp_metrics
+                       WHERE device_id=$1 AND metric_name=$2
+                         AND time >= $3 AND time <= $4
+                       ORDER BY time DESC LIMIT 5000""",
+                    device_id, name, from_dt, to_dt
+                )
+            else:
+                rows = await conn.fetch(
+                    """SELECT time, metric_value FROM snmp_metrics
+                       WHERE device_id=$1 AND metric_name=$2 AND time > NOW()-($3||' hours')::interval
+                       ORDER BY time DESC LIMIT 1000""",
+                    device_id, name, str(hours)
+                )
             if rows:
                 return [{"time": r["time"].isoformat(), "value": r["metric_value"]} for r in rows]
     return []

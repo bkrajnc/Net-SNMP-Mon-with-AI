@@ -16,7 +16,7 @@
         </div>
       </template>
       <template v-else>
-        <div v-for="d in pingDevices" :key="d.id" class="monitor-card" :class="cardClass(d, 'ping')" @contextmenu.prevent="openCtx($event, d, 'ping')">
+        <div v-for="d in pingDevices" :key="d.id" class="monitor-card" :class="cardClass(d, 'ping')" @click="openDetail(d, 'ping')" @contextmenu.prevent="openCtx($event, d, 'ping')">
           <div class="mc-header">
             <span class="mc-name">{{ d.name }}</span>
             <span class="mc-badge" :class="badgeClass(d, 'ping')">
@@ -71,7 +71,7 @@
         </div>
       </template>
       <template v-else>
-        <div v-for="d in httpDevices" :key="d.id" class="monitor-card" :class="cardClass(d, 'http')" @contextmenu.prevent="openCtx($event, d, 'http')">
+        <div v-for="d in httpDevices" :key="d.id" class="monitor-card" :class="cardClass(d, 'http')" @click="openDetail(d, 'http')" @contextmenu.prevent="openCtx($event, d, 'http')">
           <div class="mc-header">
             <span class="mc-name">{{ d.name }}</span>
             <span class="mc-badge" :class="badgeClass(d, 'http')">
@@ -110,12 +110,22 @@
     </div>
     <!-- HOME DASH CONTEXT MENU -->
     <HomeDashContextMenu ref="ctxMenu" :title="ctxWidget?.label||'Monitor widget'" :widget="ctxWidget"/>
+
+    <!-- MONITOR DETAIL MODAL -->
+    <MonitorDetailModal
+      v-if="detailDevice"
+      :device="detailDevice"
+      :monitor-type="detailType"
+      :devices="detailType === 'ping' ? pingDevices : httpDevices"
+      @close="detailDevice = null"
+    />
   </div>
 </template>
 
 <script setup>
 // HomeDashContextMenu
 import HomeDashContextMenu from '../components/HomeDashContextMenu.vue'
+import MonitorDetailModal from '../components/MonitorDetailModal.vue'
 import { ref, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 
@@ -178,6 +188,13 @@ const load = async () => {
 
 const ctxMenu = ref(null)
 const ctxWidget = ref(null)
+const detailDevice = ref(null)
+const detailType = ref('ping')
+
+const openDetail = (device, type) => {
+  detailDevice.value = device
+  detailType.value = type
+}
 
 const addToQueue = (widget) => {
   const QUEUE_KEY = 'hdash_queue'
@@ -222,7 +239,7 @@ onUnmounted(() => clearInterval(timer))
 .last-update    { font-size:11px; color:var(--text-dim); }
 .section-title  { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--text-dim); margin-bottom:12px; }
 .monitor-grid   { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:16px; }
-.monitor-card   { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:10px; transition:border-color .3s; }
+.monitor-card   { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:10px; transition:border-color .3s; cursor:pointer; }
 .mc-ok      { border-color:#2e7d32; box-shadow:0 0 0 1px #2e7d3240; }
 .mc-fail    { border-color:#c62828; box-shadow:0 0 0 1px #c6282840; }
 .mc-unknown { border-color:var(--border); }
