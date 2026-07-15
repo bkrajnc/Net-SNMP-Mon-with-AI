@@ -34,7 +34,7 @@ email_host	CHANGE_ME
 email_user	CHANGE_ME
 email_from	CHANGE_ME
 email_to	CHANGE_ME
-telegram_enabled	true
+telegram_enabled	false
 telegram_chat_id	CHANGE_ME
 cooldown	1800
 \.
@@ -287,7 +287,7 @@ COPY public.oid_value_maps (id, vendor, metric_name, value_map) FROM stdin;
 --
 
 COPY public.syslog_rules (id, name, description, enabled, device_id, severity_max, facility, app_name, match_type, match_pattern, alert_severity, alert_type, notify, create_alert, cooldown_sec, is_advanced, created_at, updated_at, source_ip) FROM stdin;
-4	syslog alarm		f	\N	2	\N		contains	Port 21 link down	critical	syslog	t	t	300	f	2026-05-18 16:54:53.342915+00	2026-05-19 04:37:03.059097+00	CHANGE_ME
+4	syslog alarm		f	\N	2	\N		contains	Port 21 link down	critical	syslog	t	t	300	f	2026-05-18 16:54:53.342915+00	2026-05-19 04:37:03.059097+00	\N
 \.
 
 
