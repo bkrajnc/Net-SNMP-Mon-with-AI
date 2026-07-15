@@ -56,7 +56,8 @@ async def lifespan(app: FastAPI):
     await pool.close()
 
 app = FastAPI(title="Net-SNMPMon API", version="0.3.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")]
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 # ── HEALTH ────────────────────────────────────────────────────────────────────
 @app.get("/api/health")

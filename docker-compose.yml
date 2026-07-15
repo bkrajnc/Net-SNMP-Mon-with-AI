@@ -82,6 +82,7 @@ services:
       DB_USER: ${DB_USER:-netadmin}
       DB_PASSWORD: ${DB_PASSWORD:-changeme123}
       SECRET_KEY: ${SECRET_KEY:-changeme-secret-key-32chars-min}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       API_PORT: 8000
       PYTHONUNBUFFERED: 1
     ports:
