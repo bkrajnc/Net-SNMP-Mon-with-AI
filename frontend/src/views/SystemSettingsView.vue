@@ -203,6 +203,18 @@
         </button>
       </div>
       <span v-if="aiTokenMsg" class="save-msg" :class="aiTokenOk ? 'msg-ok' : 'msg-err'">{{ aiTokenMsg }}</span>
+
+      <div class="ai-model-row" v-if="aiModels.length">
+        <label>Default model</label>
+        <select v-model="aiModel" class="sf-sel">
+          <option v-for="m in aiModels" :key="m.id" :value="m.id">{{ m.label }} — {{ m.tier }}</option>
+        </select>
+        <button class="btn-save" @click="saveAiModel" :disabled="savingAiModel">
+          <span v-if="savingAiModel" class="spin">↻</span> 💾 Save
+        </button>
+        <span class="ai-model-desc">{{ aiModels.find(m => m.id === aiModel)?.description }}</span>
+      </div>
+      <span v-if="aiModelMsg" class="save-msg" :class="aiModelMsg.startsWith('✅') ? 'msg-ok' : 'msg-err'">{{ aiModelMsg }}</span>
     </div>
 
     <!-- ══ 5. BACKUP ══ -->
@@ -329,6 +341,10 @@ const showAiToken     = ref(false)
 const savingAiToken   = ref(false)
 const testingAi       = ref(false)
 const aiTokenMsg      = ref('')
+const aiModels        = ref([])
+const aiModel         = ref('')
+const savingAiModel   = ref(false)
+const aiModelMsg      = ref('')
 const backupSelected = ref({ config:true, users:true, topology:false, alerts:false, syslog:false, metrics:false })
 const backupJob = ref(null)
 const backupStarting = ref(false)
@@ -514,6 +530,28 @@ async function loadAiTokenStatus() {
   } catch {}
 }
 
+async function loadAiModels() {
+  try {
+    const r = await axios.get('/api/system/ai-models')
+    aiModels.value = r.data.models || []
+    aiModel.value  = r.data.default || aiModels.value[0]?.id || ''
+  } catch {}
+}
+
+async function saveAiModel() {
+  savingAiModel.value = true
+  aiModelMsg.value = ''
+  try {
+    await axios.put('/api/system/ai-model', { model: aiModel.value })
+    aiModelMsg.value = '✅ Default model saved!'
+    setTimeout(() => aiModelMsg.value = '', 3000)
+  } catch(e) {
+    aiModelMsg.value = '❌ Error: ' + (e.response?.data?.detail || e.message)
+  } finally {
+    savingAiModel.value = false
+  }
+}
+
 async function saveAiToken() {
   savingAiToken.value = true
   aiTokenMsg.value = ''
@@ -536,7 +574,7 @@ async function testAiToken() {
   try {
     const r = await axios.get('/api/ai/health')
     if (r.data.api_key_set) {
-      aiTokenMsg.value = '✅ Token works! Model: ' + r.data.model
+      aiTokenMsg.value = '✅ Token works! Available models: ' + r.data.haiku + ', ' + r.data.sonnet
     } else {
       aiTokenMsg.value = '❌ Token not configured'
     }
@@ -548,7 +586,7 @@ async function testAiToken() {
   }
 }
 
-onMounted(() => { loadLicense(); loadInfo(); loadSettings(); loadBackupSizes(); loadAiTokenStatus() })
+onMounted(() => { loadLicense(); loadInfo(); loadSettings(); loadBackupSizes(); loadAiTokenStatus(); loadAiModels() })
 onUnmounted(() => stopPolling())
 </script>
 
@@ -674,5 +712,8 @@ onUnmounted(() => stopPolling())
 .token-input-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
 .btn-eye-ai { background:none; border:1px solid var(--border); border-radius:6px; padding:7px 10px; cursor:pointer; font-size:14px; }
 .ai-status-badge { font-size:0.72rem; padding:2px 8px; border-radius:12px; font-weight:600; margin-left:auto; }
+.ai-model-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+.ai-model-row label { font-size:13px; color:var(--text-sub); }
+.ai-model-desc { font-size:12px; color:var(--text-sub); }
 @keyframes spin { to { transform:rotate(360deg); } }
 </style>

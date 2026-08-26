@@ -70,6 +70,9 @@
           </div>
 
           <div v-if="aiTokenOk && !aiResult" class="ai-actions">
+            <select v-if="aiModels.length" v-model="aiModel" class="ai-model-sel">
+              <option v-for="m in aiModels" :key="m.id" :value="m.id">{{ m.label }} — {{ m.tier }}</option>
+            </select>
             <button class="btn-ai" @click="runAiAnalysis" :disabled="aiLoading">
               <span v-if="aiLoading" class="spin">↻</span>
               {{ aiLoading ? 'Analyzing...' : '🤖 Analyze with AI' }}
@@ -295,6 +298,8 @@ const oidSearch    = ref('')
 const aiResult     = ref(null)
 const aiLoading    = ref(false)
 const aiTokenOk    = ref(false)
+const aiModels     = ref([])
+const aiModel      = ref('')
 const tempToken    = ref('')
 const showToken    = ref(false)
 const savingToken  = ref(false)
@@ -313,9 +318,10 @@ const form = ref({
 // ── Load ──
 onMounted(async () => {
   try {
-    const [wizData, tokenStatus] = await Promise.all([
+    const [wizData, tokenStatus, models] = await Promise.all([
       axios.get(`/api/wizard/${props.deviceId}`),
-      axios.get('/api/system/ai-token').catch(() => ({ data: { configured: false } }))
+      axios.get('/api/system/ai-status').catch(() => ({ data: { configured: false } })),
+      axios.get('/api/system/ai-models').catch(() => ({ data: { models: [], default: '' } }))
     ])
 
     const d = wizData.data
@@ -325,9 +331,11 @@ onMounted(async () => {
     activeOids.value     = d.active_oids
     whitelist.value      = d.whitelist
     aiTokenOk.value      = tokenStatus.data.configured
+    aiModels.value       = models.data.models || []
+    aiModel.value        = models.data.default || aiModels.value[0]?.id || ''
 
-    // sysDescr/sysName iz active_oids metrik
-    // Predizpolni form iz device
+    // sysDescr/sysName come from the active_oids metrics
+    // Prefill the form from the device
     form.value.vendor      = d.device.vendor || ''
     form.value.device_type = d.device.device_type || ''
 
@@ -403,7 +411,7 @@ function prevStep() {
 async function runAiAnalysis() {
   aiLoading.value = true
   try {
-    const r = await axios.post(`/api/ai/analyze/${props.deviceId}`)
+    const r = await axios.post(`/api/ai/analyze/${props.deviceId}`, { model: aiModel.value })
     aiResult.value = r.data
   } catch(e) {
     aiResult.value = { summary: '❌ AI analysis failed: ' + (e.response?.data?.detail || e.message) }
@@ -543,6 +551,7 @@ code.info-val { font-family: monospace; font-size: 0.8rem; background: var(--bg-
 .btn-ai:hover:not(:disabled) { background: var(--accent); color: #000; }
 .btn-ai:disabled { opacity: 0.5; cursor: not-allowed; }
 .ai-hint { font-size: 0.78rem; color: var(--text-dim); }
+.ai-model-sel { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 7px 8px; font-size: 12px; }
 
 .ai-result { display: flex; flex-direction: column; gap: 0.75rem; }
 .ai-summary { font-size: 0.9rem; color: var(--text-main); font-style: italic; padding: 0.5rem; background: rgba(79,195,247,0.06); border-radius: 6px; border-left: 3px solid var(--accent); }

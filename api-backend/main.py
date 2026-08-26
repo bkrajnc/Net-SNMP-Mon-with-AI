@@ -3453,7 +3453,7 @@ async def apply_wizard(device_id: int, data: dict, current_user: dict = Depends(
 
 @app.get("/api/system/ai-token")
 async def get_ai_token(current_user: dict = Depends(get_current_user)):
-    """Vrni status AI tokena (brez vrednosti)."""
+    """Return AI token status (without the value)."""
     if current_user['role'] != 'admin':
         raise HTTPException(403, "Admin access only")
     async with pool.acquire() as conn:
@@ -3461,9 +3461,53 @@ async def get_ai_token(current_user: dict = Depends(get_current_user)):
             "SELECT value FROM system_settings WHERE key='anthropic_api_key'")
         return {"configured": bool(row and row['value'] and row['value'] != '')}
 
+# Models a user may pick for AI analysis in the wizards (see ai-assistant/main.py:ALLOWED_MODELS)
+AI_MODELS = [
+    {"id": "claude-haiku-4-5-20251001", "label": "Claude Haiku 4.5",
+     "tier": "fast", "description": "Fastest and cheapest — good for routine OID triage."},
+    {"id": "claude-sonnet-5", "label": "Claude Sonnet 5",
+     "tier": "balanced", "description": "Balanced quality and cost — recommended default."},
+    {"id": "claude-opus-5", "label": "Claude Opus 5",
+     "tier": "best", "description": "Most capable — best for complex or unusual devices."},
+]
+
+@app.get("/api/system/ai-status")
+async def get_ai_status(current_user: dict = Depends(get_current_user)):
+    """Return whether AI is currently available (no admin restriction) — used by the wizards."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT value FROM system_settings WHERE key='anthropic_api_key'")
+    return {"configured": bool(row and row['value'] and row['value'] != '')}
+
+@app.get("/api/system/ai-models")
+async def get_ai_models(current_user: dict = Depends(get_current_user)):
+    """Return the list of AI models a user can pick between in the wizards."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT value FROM system_settings WHERE key='ai_model'")
+    default_model = row["value"] if row and row["value"] else AI_MODELS[0]["id"]
+    if default_model not in [m["id"] for m in AI_MODELS]:
+        default_model = AI_MODELS[0]["id"]
+    return {"models": AI_MODELS, "default": default_model}
+
+@app.put("/api/system/ai-model")
+async def set_ai_model(data: dict, current_user: dict = Depends(get_current_user)):
+    """Set the default AI model used across wizards when not overridden per-request."""
+    if current_user['role'] != 'admin':
+        raise HTTPException(403, "Admin access only")
+    model_id = (data.get('model') or '').strip()
+    if model_id not in [m["id"] for m in AI_MODELS]:
+        raise HTTPException(400, "Unknown model")
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO system_settings (key, value, updated_at)
+            VALUES ('ai_model', $1, NOW())
+            ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=NOW()
+        """, model_id)
+    return {"message": "Default model saved"}
+
 @app.put("/api/system/ai-token")
 async def set_ai_token(data: dict, current_user: dict = Depends(get_current_user)):
-    """Nastavi Anthropic API token."""
+    """Set the Anthropic API token."""
     if current_user['role'] != 'admin':
         raise HTTPException(403, "Admin access only")
     token = data.get('token', '').strip()

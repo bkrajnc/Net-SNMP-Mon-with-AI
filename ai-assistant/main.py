@@ -44,6 +44,31 @@ ANTHROPIC_URL     = "https://api.anthropic.com/v1/messages"
 HAIKU_MODEL       = "claude-haiku-4-5-20251001"
 SONNET_MODEL      = "claude-sonnet-4-6"
 
+# Models the user may pick in the wizards (see also AI_MODELS in api-backend/main.py)
+ALLOWED_MODELS = {"claude-haiku-4-5-20251001", "claude-sonnet-5", "claude-opus-5"}
+
+
+async def get_api_key() -> str:
+    """Return the Anthropic API key — DB value first (set via the Settings UI), env var as fallback.
+    Users set the token in Settings, which writes it to system_settings; this container only
+    reads the env var at startup, so every call must also check the DB for a newer value."""
+    try:
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT value FROM system_settings WHERE key='anthropic_api_key'")
+            if row and row["value"]:
+                return row["value"]
+    except Exception as e:
+        log.warning(f"Could not read AI token from DB, falling back to env: {e}")
+    return ANTHROPIC_API_KEY
+
+
+def resolve_model(requested: str, default: str) -> str:
+    """Validate the user's model choice; missing/invalid choice falls back to default."""
+    if requested and requested in ALLOWED_MODELS:
+        return requested
+    return default
+
 pool = None
 
 app = FastAPI(title="Net-SNMPMon AI Assistant", version="3.0.0")
@@ -95,8 +120,9 @@ def strip_ips(text: str) -> str:
 
 async def claude_call(model: str, system: str, user: str,
                       max_tokens: int = 2000, tools: list = None) -> str:
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(500, "ANTHROPIC_API_KEY is not set!")
+    api_key = await get_api_key()
+    if not api_key:
+        raise HTTPException(400, "AI token not configured — set an Anthropic API key in Settings.")
 
     payload = {
         "model":      model,
@@ -111,7 +137,7 @@ async def claude_call(model: str, system: str, user: str,
         resp = await client.post(
             ANTHROPIC_URL,
             headers={
-                "x-api-key":         ANTHROPIC_API_KEY,
+                "x-api-key":         api_key,
                 "anthropic-version": "2023-06-01",
                 "content-type":      "application/json",
             },
@@ -182,29 +208,30 @@ async def get_device_context(device_id: int) -> dict:
 @app.get("/api/ai/health")
 async def health():
     return {"status": "ok", "haiku": HAIKU_MODEL,
-            "sonnet": SONNET_MODEL, "api_key_set": bool(ANTHROPIC_API_KEY)}
+            "sonnet": SONNET_MODEL, "api_key_set": bool(await get_api_key())}
 
 
-# ── ANALIZA (Haiku) ───────────────────────────────────────────────────────────
+# ── ANALYSIS (Haiku) ───────────────────────────────────────────────────────────
 @app.post("/api/ai/analyze/{device_id}")
-async def analyze_device(device_id: int):
+async def analyze_device(device_id: int, body: dict = None):
+    model = resolve_model((body or {}).get("model"), HAIKU_MODEL)
     ctx = await get_device_context(device_id)
     response = await claude_call(
-        model=HAIKU_MODEL,
+        model=model,
         system="""You are a network infrastructure expert.
 You analyze devices based on SNMP data.
 NEVER mention IP addresses.""",
-        user=f"""Analiziraj:
-Ime: {ctx['name']}, Tip: {ctx['device_type']}
+        user=f"""Analyze:
+Name: {ctx['name']}, Type: {ctx['device_type']}
 Vendor: {ctx['vendor']}, Model: {ctx['model']}
-SNMP: {ctx['snmp_version']}, Opis: {ctx['sys_descr']}
-Porti: {ctx['phys_port_count']}
-Aktivni OID-i: {[o['name'] for o in ctx['active_oids'][:10]]}
+SNMP: {ctx['snmp_version']}, Description: {ctx['sys_descr']}
+Ports: {ctx['phys_port_count']}
+Active OIDs: {[o['name'] for o in ctx['active_oids'][:10]]}
 
-Vrni JSON:
+Return JSON:
 {{"summary":"...","device_role":"...","recommendations":["..."],
   "missing_oids":["..."],"security_notes":["..."],"interface_summary":"..."}}
-SAMO JSON.""",
+JSON ONLY.""",
         max_tokens=1500
     )
     try:
@@ -471,15 +498,16 @@ ONLY JSON, no ```.""",
     return {"translated": translated}
 
 
-# ── TEMPLATE WIZARD AI ANALIZA ────────────────────────────────────────────────
+# ── TEMPLATE WIZARD AI ANALYSIS ────────────────────────────────────────────────
 @app.post("/api/ai/wizard/analyze")
 async def wizard_analyze(body: dict):
-    """AI analizira Walk rezultate in predlaga template OID-e."""
+    """AI analyzes SNMP Walk results and suggests template OIDs."""
     oids = body.get("oids", [])
     if not oids:
-        return {"error": "Ni OID-ov"}
+        return {"error": "No OIDs"}
+    model = resolve_model(body.get("model"), HAIKU_MODEL)
 
-    # Pripravi kratek povzetek za AI (max 80 OID-ov)
+    # Prepare a short summary for the AI (max 80 OIDs)
     sample = oids[:80]
     oid_text = "\n".join([
         f"{o['oid']} | {o['name']} | {o['type']} | {o.get('value','')[:60]}"
@@ -487,33 +515,33 @@ async def wizard_analyze(body: dict):
     ])
 
     response = await claude_call(
-        model=HAIKU_MODEL,
+        model=model,
         system="""You are an SNMP/network expert. You analyze SNMP Walk results and select the most important OIDs for monitoring.
 Return ONLY a valid JSON object.""",
-        user=f"""Analiziraj te SNMP OID-e in vrni monitoring template.
+        user=f"""Analyze these SNMP OIDs and return a monitoring template.
 
-OID-i (format: oid | ime | tip | vrednost):
+OIDs (format: oid | name | type | value):
 {oid_text}
 
-Vrni JSON:
+Return JSON:
 {{
-  "device_name": "kratek opis naprave (npr. Ubiquiti UAP-AC-Pro)",
-  "vendor": "vendor (npr. ubiquiti)",  
-  "device_type": "tip (npr. ap, switch, router, server, ups)",
-  "description": "1-2 stavka opis",
+  "device_name": "short device description (e.g. Ubiquiti UAP-AC-Pro)",
+  "vendor": "vendor (e.g. ubiquiti)",
+  "device_type": "type (e.g. ap, switch, router, server, ups)",
+  "description": "1-2 sentence description",
   "recommended_oids": [
     {{
       "oid": "numeric OID",
       "name": "short descriptive name (max 40 chars)",
-      "unit": "enota ali prazno",
-      "graph_type": "gauge ali line ali info",
-      "reason": "zakaj monitorirati (max 60 znakov)"
+      "unit": "unit or empty",
+      "graph_type": "gauge, line, or info",
+      "reason": "why monitor this (max 60 chars)"
     }}
   ]
 }}
 
-Izberi 10-20 najbolj relevantnih OID-ov za monitoring (CPU, RAM, promet, stanje, signal...).
-SAMO JSON.""",
+Select the 10-20 most relevant OIDs for monitoring (CPU, RAM, traffic, status, signal...).
+JSON ONLY.""",
         max_tokens=2000
     )
 

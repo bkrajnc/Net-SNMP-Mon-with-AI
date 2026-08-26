@@ -10,13 +10,13 @@
         </div>
       </div>
 
-      <!-- Korak 1: Povezava -->
+      <!-- Step 1: Connection -->
       <div v-if="step===1" class="wizard-body">
         <h2>1. Device data</h2>
         <p class="hint">Enter SNMP data for the device you want to scan</p>
         <div class="form-group">
           <label>IP address *</label>
-          <input v-model="scan.ip" placeholder="npr. 192.168.1.10" @keyup.enter="startScan" />
+          <input v-model="scan.ip" placeholder="e.g. 192.168.1.10" @keyup.enter="startScan" />
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -32,6 +32,25 @@
             </select>
           </div>
         </div>
+        <!-- AI section -->
+        <div class="ai-toggle-box">
+          <label class="ai-toggle-lbl">
+            <input type="checkbox" v-model="useAi" :disabled="!aiTokenOk" />
+            🤖 Use AI to analyze the device and suggest OIDs
+          </label>
+          <p v-if="!aiTokenOk" class="ai-toggle-hint">
+            No AI token configured — you can still add the device via SNMP only and pick/name OIDs manually.
+            <router-link to="/system">Configure a token</router-link> to enable AI analysis.
+          </p>
+          <div v-else-if="useAi" class="model-row">
+            <label>Model</label>
+            <select v-model="aiModel">
+              <option v-for="m in aiModels" :key="m.id" :value="m.id">{{ m.label }} — {{ m.tier }}</option>
+            </select>
+            <span class="model-desc">{{ aiModels.find(m => m.id === aiModel)?.description }}</span>
+          </div>
+        </div>
+
         <div v-if="scanError" class="error-box">❌ {{ scanError }}</div>
         <div class="wizard-footer">
           <button class="btn-primary" @click="startScan" :disabled="!scan.ip || scanning">
@@ -40,7 +59,7 @@
         </div>
       </div>
 
-      <!-- Korak 2: Skeniranje -->
+      <!-- Step 2: Scanning -->
       <div v-if="step===2" class="wizard-body center">
         <div class="scan-anim">📡</div>
         <h2>Scanning device...</h2>
@@ -49,9 +68,9 @@
         <p class="scan-status">{{ scanStatus }}</p>
       </div>
 
-      <!-- Korak 3: AI analiza + izbor OID-ov -->
+      <!-- Step 3: AI analysis (or manual review) + OID selection -->
       <div v-if="step===3" class="wizard-body">
-        <div class="device-detected">
+        <div class="device-detected" v-if="aiResult">
           <div class="device-icon">{{ vendorIcon(aiResult?.vendor) }}</div>
           <div>
             <h2>{{ aiResult?.device_name }}</h2>
@@ -59,16 +78,26 @@
             <div class="badges">
               <span class="badge-vendor">{{ aiResult?.vendor }}</span>
               <span class="badge-type">{{ aiResult?.device_type }}</span>
-              <span class="badge-count">{{ scanResult?.count }} OID-ov najdenih</span>
+              <span class="badge-count">{{ scanResult?.count }} OIDs found</span>
+            </div>
+          </div>
+        </div>
+        <div class="device-detected" v-else>
+          <div class="device-icon">📡</div>
+          <div>
+            <h2>Manual review</h2>
+            <p class="hint">No AI analysis was used — pick which OIDs to monitor and name them below.</p>
+            <div class="badges">
+              <span class="badge-count">{{ scanResult?.count }} OIDs found</span>
             </div>
           </div>
         </div>
 
         <div class="oid-select-header">
-          <h3>Recommended OIDs for monitoring</h3>
+          <h3>{{ aiResult ? 'Recommended OIDs for monitoring' : 'Select OIDs to monitor' }}</h3>
           <div class="select-actions">
             <button class="btn-sm" @click="selectAll">All</button>
-            <button class="btn-sm" @click="selectNone">Nič</button>
+            <button class="btn-sm" @click="selectNone">None</button>
           </div>
         </div>
 
@@ -76,13 +105,30 @@
           <div v-for="o in selectedOids" :key="o.oid" class="oid-row" :class="{selected: o.selected}">
             <input type="checkbox" v-model="o.selected" />
             <div class="oid-info">
-              <div class="oid-name">{{ o.name }}</div>
-              <code class="oid-code">{{ o.oid }}</code>
-              <span class="oid-reason">{{ o.reason }}</span>
+              <template v-if="aiResult">
+                <div class="oid-name">{{ o.name }}</div>
+                <code class="oid-code">{{ o.oid }}</code>
+                <span class="oid-reason">{{ o.reason }}</span>
+              </template>
+              <template v-else>
+                <input v-model="o.name" class="oid-name-inp" placeholder="Name" @click.stop />
+                <code class="oid-code">{{ o.oid }}</code>
+                <span class="oid-reason">{{ o.reason }}</span>
+              </template>
             </div>
             <div class="oid-meta">
-              <span class="badge-graph">{{ o.graph_type }}</span>
-              <span v-if="o.unit" class="badge-unit">{{ o.unit }}</span>
+              <template v-if="aiResult">
+                <span class="badge-graph">{{ o.graph_type }}</span>
+                <span v-if="o.unit" class="badge-unit">{{ o.unit }}</span>
+              </template>
+              <template v-else>
+                <select v-model="o.graph_type" class="graph-type-inp" @click.stop>
+                  <option value="line">line</option>
+                  <option value="gauge">gauge</option>
+                  <option value="info">info</option>
+                </select>
+                <input v-model="o.unit" class="unit-inp" placeholder="unit" @click.stop />
+              </template>
             </div>
           </div>
         </div>
@@ -95,7 +141,7 @@
         </div>
       </div>
 
-      <!-- Korak 4: Shrani template -->
+      <!-- Step 4: Save template -->
       <div v-if="step===4" class="wizard-body">
         <h2>4. Save template</h2>
         <div class="form-group">
@@ -121,7 +167,7 @@
         </div>
 
         <div class="summary-box">
-          <strong>📊 {{ selectedOids.filter(o=>o.selected).length }} OID-ov will be saved</strong>
+          <strong>📊 {{ selectedOids.filter(o=>o.selected).length }} OIDs will be saved</strong>
           <div class="summary-oids">
             <span v-for="o in selectedOids.filter(o=>o.selected)" :key="o.oid" class="oid-chip">{{ o.name }}</span>
           </div>
@@ -161,6 +207,27 @@ const saveError = ref('')
 const saveOk = ref(false)
 const tmpl = ref({ name:'', description:'', vendor:'', device_type:'', is_public:true })
 
+// AI is optional — a device can always be added via SNMP only, without a configured token
+const aiTokenOk = ref(false)
+const aiModels  = ref([])
+const aiModel   = ref('')
+const useAi     = ref(false)
+
+onMounted(async () => {
+  try {
+    const [status, models] = await Promise.all([
+      axios.get('/api/system/ai-status'),
+      axios.get('/api/system/ai-models'),
+    ])
+    aiTokenOk.value = !!status.data.configured
+    aiModels.value  = models.data.models || []
+    aiModel.value   = models.data.default || aiModels.value[0]?.id || ''
+    useAi.value     = aiTokenOk.value
+  } catch (e) {
+    aiTokenOk.value = false
+  }
+})
+
 async function startScan() {
   if (!scan.value.ip) return
   scanError.value = ''
@@ -169,7 +236,7 @@ async function startScan() {
   scanProgress.value = 10
   scanStatus.value = 'Sending SNMP Walk request...'
 
-  // Progress animacija
+  // Progress animation
   const timer = setInterval(() => {
     if (scanProgress.value < 80) scanProgress.value += 5
   }, 2000)
@@ -188,26 +255,39 @@ async function startScan() {
 
     scanResult.value = r.data
     scanProgress.value = 85
-    scanStatus.value = `Najdenih ${r.data.count} OID-ov — AI analyzing...`
 
-    // AI analiza
-    const ai = await axios.post('/api/ai/wizard/analyze', { oids: r.data.oids })
+    if (useAi.value && aiTokenOk.value) {
+      scanStatus.value = `Found ${r.data.count} OIDs — AI analyzing...`
+      const ai = await axios.post('/api/ai/wizard/analyze', { oids: r.data.oids, model: aiModel.value })
+      aiResult.value = ai.data
+
+      // Prepare OIDs for selection
+      selectedOids.value = (ai.data.recommended_oids || []).map(o => ({ ...o, selected: true }))
+
+      // Prefill the template form
+      tmpl.value.name = ai.data.device_name || ''
+      tmpl.value.description = ai.data.description || ''
+      tmpl.value.vendor = ai.data.vendor || ''
+      tmpl.value.device_type = ai.data.device_type || ''
+    } else {
+      // No AI — build the OID list directly from the SNMP walk for manual review/naming
+      scanStatus.value = `Found ${r.data.count} OIDs`
+      aiResult.value = null
+      selectedOids.value = (r.data.oids || []).map(o => ({
+        oid: o.oid,
+        name: o.name,
+        unit: '',
+        graph_type: 'line',
+        reason: o.type,
+        selected: false,
+      }))
+    }
+
     scanProgress.value = 100
-    aiResult.value = ai.data
-
-    // Pripravi OID-e za izbor
-    selectedOids.value = (ai.data.recommended_oids || []).map(o => ({ ...o, selected: true }))
-
-    // Prefill template forme
-    tmpl.value.name = ai.data.device_name || ''
-    tmpl.value.description = ai.data.description || ''
-    tmpl.value.vendor = ai.data.vendor || ''
-    tmpl.value.device_type = ai.data.device_type || ''
-
     step.value = 3
   } catch(e) {
     clearInterval(timer)
-    scanError.value = e.message
+    scanError.value = e.response?.data?.detail || e.message
     step.value = 1
   } finally {
     scanning.value = false
@@ -227,14 +307,14 @@ async function saveTemplate() {
   saving.value = true
   saveError.value = ''
   try {
-    // Ustvari template
+    // Create the template
     const r = await axios.post('/api/templates', tmpl.value)
     const templateId = r.data.id
 
-    // Dodaj OID-e — najprej ustvari oid_templates zapise
+    // Add the OIDs — first create the oid_templates records
     const chosen = selectedOids.value.filter(o => o.selected)
     for (const o of chosen) {
-      // Ustvari ali najdi oid_template
+      // Create or find the oid_template
       const ot = await axios.post('/api/oid/template', {
         name: o.name,
         oid: o.oid,
@@ -242,7 +322,7 @@ async function saveTemplate() {
         vendor: tmpl.value.vendor,
         description: o.reason || ''
       })
-      // Dodaj v template
+      // Add it to the template
       await axios.post(`/api/templates/${templateId}/oids`, {
         oid_template_id: ot.data.id,
         graph_type: o.graph_type,
@@ -307,6 +387,18 @@ async function saveTemplate() {
 .oid-code { font-size:0.75rem; color:#6366f1; display:block; }
 .oid-reason { font-size:0.78rem; color:var(--text-muted); }
 .oid-meta { display:flex; flex-direction:column; gap:4px; align-items:flex-end; flex-shrink:0; }
+.oid-name-inp { width:100%; background:var(--bg-card,#0f172a); border:1px solid var(--border); border-radius:4px; padding:4px 6px; color:var(--text-primary); font-size:0.85rem; margin-bottom:2px; box-sizing:border-box; }
+.graph-type-inp { background:var(--bg-card,#0f172a); border:1px solid var(--border); border-radius:4px; padding:2px 6px; color:var(--text-primary); font-size:0.75rem; }
+.unit-inp { width:64px; background:var(--bg-card,#0f172a); border:1px solid var(--border); border-radius:4px; padding:2px 6px; color:var(--text-primary); font-size:0.75rem; box-sizing:border-box; }
+.ai-toggle-box { background:var(--bg-input,#1e293b); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:14px; }
+.ai-toggle-lbl { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.9rem; color:var(--text-primary); }
+.ai-toggle-lbl input:disabled { cursor:not-allowed; }
+.ai-toggle-hint { font-size:0.8rem; color:var(--text-muted); margin:8px 0 0; }
+.ai-toggle-hint a { color:#6366f1; }
+.model-row { display:flex; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap; }
+.model-row label { font-size:0.85rem; color:var(--text-secondary); }
+.model-row select { background:var(--bg-card,#0f172a); border:1px solid var(--border); border-radius:6px; padding:6px 8px; color:var(--text-primary); font-size:0.85rem; }
+.model-desc { font-size:0.78rem; color:var(--text-muted); }
 .summary-box { background:var(--bg-input,#1e293b); border-radius:8px; padding:14px; margin-top:16px; }
 .summary-oids { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 .oid-chip { background:#6366f120; color:#6366f1; border-radius:4px; padding:2px 8px; font-size:0.75rem; }
